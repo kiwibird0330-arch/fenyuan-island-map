@@ -1,0 +1,3579 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FENYUAN ISLANDS. 彰化芬園鄉六角浮島｜互動式 3D 風土地圖</title>
+  <style>
+    :root {
+      --coral: #db6a41;
+      --coral-soft: rgba(219, 106, 65, 0.14);
+      --ink: #211d1d;
+      --cream: #fff8f4;
+      --cream-glass: rgba(255, 248, 244, 0.9);
+      --card-surface: rgba(255, 255, 255, 0.78);
+      --input-bg: #ffffff;
+      --yellow: #fcea8b;
+      --line: rgba(33, 29, 29, 0.15);
+      --muted: #78685e;
+      --bg: #e7d9cd;
+      --sidebar-w: 326px;
+      --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Night Mode Dark Glass Theme */
+    body[data-theme="night"] {
+      --ink: #f4efe9;
+      --cream: #151b2b;
+      --cream-glass: rgba(20, 27, 44, 0.84);
+      --card-surface: rgba(30, 39, 62, 0.82);
+      --input-bg: rgba(27, 35, 56, 0.92);
+      --line: rgba(255, 248, 244, 0.14);
+      --muted: #a6b2c7;
+      --bg: #0f1422;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.4s ease, color 0.3s ease;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--coral);
+      outline-offset: 2px;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+    }
+
+    #stage {
+      position: absolute;
+      inset: 0 var(--sidebar-w) 0 0;
+      background: radial-gradient(ellipse at 44% 35%, #fffdf9 0%, #fff8f4 44%, #edddcf 100%);
+      overflow: hidden;
+    }
+
+    body[data-theme="night"] #stage {
+      background: radial-gradient(ellipse at 44% 35%, #1d2742 0%, #141b2e 55%, #0d121f 100%);
+    }
+
+    #webgl-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      cursor: grab;
+    }
+
+    #webgl-canvas:active {
+      cursor: grabbing;
+    }
+
+    #labels {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 4;
+    }
+
+    /* Loading Overlay */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 248, 244, 0.56);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .loading-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loading-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 20px;
+      border-radius: 999px;
+      background: var(--cream-glass);
+      border: 1px solid var(--line);
+      box-shadow: 0 10px 30px rgba(33, 29, 29, 0.14);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .loading-spinner {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(219, 106, 65, 0.25);
+      border-top-color: var(--coral);
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* CSS2DRenderer floating island pills */
+    .island-label {
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px 4px 7px;
+      border-radius: 999px;
+      background: rgba(255, 248, 244, 0.94);
+      border: 1px solid rgba(33, 29, 29, 0.18);
+      box-shadow: 0 4px 14px rgba(33, 29, 29, 0.14);
+      color: #211d1d;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      user-select: none;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.2s ease;
+    }
+
+    body[data-theme="night"] .island-label {
+      background: rgba(20, 27, 44, 0.9);
+      border-color: rgba(255, 248, 244, 0.22);
+      color: #f4efe9;
+    }
+
+    .island-label:hover {
+      background: #ffffff;
+      border-color: var(--coral);
+    }
+
+    body[data-theme="night"] .island-label:hover {
+      background: rgba(33, 44, 70, 0.96);
+    }
+
+    .island-label.active {
+      background: #211d1d;
+      color: #fff8f4;
+      border-color: #211d1d;
+    }
+
+    body[data-theme="night"] .island-label.active {
+      background: var(--coral);
+      color: #ffffff;
+      border-color: var(--coral);
+    }
+
+    .island-label.dimmed {
+      opacity: 0.35;
+    }
+
+    .island-label-num {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--coral);
+      background: var(--coral-soft);
+      padding: 1px 5px;
+      border-radius: 999px;
+    }
+
+    .island-label.active .island-label-num {
+      background: var(--coral);
+      color: #fff;
+    }
+
+    body[data-theme="night"] .island-label.active .island-label-num {
+      background: rgba(21, 27, 43, 0.45);
+      color: #fff;
+    }
+
+    /* Top-left HUD */
+    .hud-top-left {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+      max-width: calc(100% - 140px);
+    }
+
+    .brand-card,
+    .pill-group,
+    .quick-btn {
+      pointer-events: auto;
+    }
+
+    .brand-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      align-self: flex-start;
+      padding: 10px 16px;
+      border-radius: 16px;
+      background: var(--cream-glass);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 24px rgba(33, 29, 29, 0.08);
+    }
+
+    .brand-wordmark {
+      font-family: Arial, Helvetica, sans-serif;
+      font-weight: 900;
+      font-size: 18px;
+      line-height: 0.94;
+      letter-spacing: -0.03em;
+      color: var(--coral);
+    }
+
+    .brand-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-left: 1px solid var(--line);
+      padding-left: 12px;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--coral);
+      letter-spacing: 0.08em;
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--cream-glass);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--line);
+      box-shadow: 0 6px 18px rgba(33, 29, 29, 0.08);
+      flex-shrink: 0;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .pill-btn:hover {
+      background: rgba(128, 128, 128, 0.14);
+    }
+
+    .pill-btn.active {
+      background: var(--ink);
+      color: var(--cream);
+    }
+
+    .pill-btn[data-time].active {
+      background: var(--yellow);
+      color: #211d1d;
+      box-shadow: inset 0 0 0 1px rgba(33, 29, 29, 0.18);
+    }
+
+    .pill-btn .icon {
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    /* Top-right Quick Button */
+    .hud-top-right {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+    }
+
+    .quick-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--cream-glass);
+      backdrop-filter: blur(10px);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(33, 29, 29, 0.08);
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .quick-btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--coral);
+    }
+
+    /* Left Detail Drawer */
+    .detail-card {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      width: 355px;
+      max-height: calc(100% - 190px);
+      overflow-y: auto;
+      z-index: 12;
+      background: var(--cream-glass);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+    }
+
+    .detail-card.hidden,
+    .city-log.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(10px);
+    }
+
+    .detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .detail-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--coral);
+      letter-spacing: 0.08em;
+    }
+
+    .detail-title {
+      margin: 4px 0 2px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .detail-subtitle {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .close-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--ink);
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .close-btn:hover {
+      background: var(--ink);
+      color: var(--cream);
+    }
+
+    .detail-summary {
+      margin: 10px 0;
+      font-size: 13px;
+      line-height: 1.58;
+      color: var(--ink);
+      opacity: 0.88;
+    }
+
+    .detail-voice-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--card-surface);
+      border: 1px solid var(--line);
+    }
+
+    .voice-play-btn {
+      appearance: none;
+      border: none;
+      background: var(--coral);
+      color: #ffffff;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s ease, transform 0.12s ease;
+    }
+
+    .voice-play-btn:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    .voice-play-btn.playing {
+      background: var(--ink);
+      color: var(--cream);
+    }
+
+    .voice-status {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .detail-transit {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink);
+      background: rgba(252, 234, 139, 0.28);
+      border: 1px solid rgba(219, 106, 65, 0.28);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    body[data-theme="night"] .detail-transit {
+      background: rgba(252, 234, 139, 0.12);
+      color: #f4efe9;
+    }
+
+    .detail-section {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .detail-items {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .detail-item {
+      background: var(--card-surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .detail-item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .detail-item-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--coral);
+      background: var(--coral-soft);
+      padding: 2px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .detail-item-desc {
+      margin-top: 4px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .flow-chip {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--card-surface);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .flow-chip:hover {
+      border-color: var(--coral);
+      transform: translateY(-1px);
+    }
+
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* City Log Panel */
+    .city-log {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      width: 320px;
+      max-height: 260px;
+      z-index: 11;
+      display: flex;
+      flex-direction: column;
+      background: rgba(22, 24, 34, 0.92);
+      color: #fff8f4;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .log-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--yellow);
+      margin-right: 6px;
+    }
+
+    .log-title {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .city-log .close-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff8f4;
+      border-color: rgba(255, 255, 255, 0.18);
+      width: 24px;
+      height: 24px;
+      font-size: 11px;
+    }
+
+    .log-list {
+      list-style: none;
+      margin: 0;
+      padding: 8px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11.5px;
+      line-height: 1.4;
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+      color: rgba(255, 248, 244, 0.88);
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+      padding-bottom: 5px;
+    }
+
+    .log-time {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--yellow);
+      flex-shrink: 0;
+    }
+
+    .log-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--coral);
+      flex-shrink: 0;
+    }
+
+    /* Right Sidebar */
+    .sidebar {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: var(--sidebar-w);
+      background: var(--cream);
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      z-index: 15;
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    .sidebar-top {
+      padding: 20px 18px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .sidebar-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--coral);
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-heading {
+      margin: 6px 0 8px;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .sidebar-desc {
+      margin: 0 0 14px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .search-wrap {
+      margin-bottom: 10px;
+    }
+
+    .cat-filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 11px;
+    }
+
+    .cat-pill {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .cat-pill:hover {
+      border-color: var(--coral);
+    }
+
+    .cat-pill.active {
+      background: var(--coral);
+      color: #ffffff;
+      border-color: var(--coral);
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      transition: border-color 0.15s ease, background 0.3s ease;
+    }
+
+    .search-input:focus {
+      border-color: var(--coral);
+    }
+
+    .tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 9px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--ink);
+      color: var(--cream);
+      border-color: var(--ink);
+    }
+
+    .tab-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      opacity: 0.78;
+    }
+
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .list-row {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .list-row:hover {
+      background: rgba(219, 106, 65, 0.10);
+      border-color: rgba(219, 106, 65, 0.25);
+    }
+
+    .list-row.active {
+      background: rgba(252, 234, 139, 0.52);
+      border-color: rgba(219, 106, 65, 0.48);
+    }
+
+    body[data-theme="night"] .list-row.active {
+      background: rgba(219, 106, 65, 0.24);
+      border-color: var(--coral);
+    }
+
+    .row-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .row-num {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      font-style: italic;
+      color: var(--coral);
+      flex-shrink: 0;
+    }
+
+    .row-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .row-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .row-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .empty-state {
+      padding: 28px 12px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 900px) {
+      #stage {
+        inset: 0 0 42vh 0;
+      }
+      .sidebar {
+        top: auto;
+        left: 0;
+        width: 100%;
+        height: 42vh;
+        border-left: none;
+        border-top: 1px solid var(--line);
+      }
+      .hud-top-left {
+        max-width: calc(100% - 32px);
+      }
+      .toolbar-row {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: calc(100vw - 32px);
+        scrollbar-width: none;
+      }
+      .toolbar-row::-webkit-scrollbar {
+        display: none;
+      }
+      .detail-card {
+        width: calc(100% - 32px);
+        max-height: calc(58vh - 150px);
+      }
+      .city-log,
+      #btn-log {
+        display: none;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body data-theme="day">
+  <div id="app">
+    <main id="stage" aria-label="互動式 3D 彰化芬園鄉六角浮島場景">
+      <canvas id="webgl-canvas" aria-label="3D 芬園鄉六角浮島畫布"></canvas>
+      <div id="labels" aria-hidden="false"></div>
+
+      <!-- Loading Overlay -->
+      <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+        <div class="loading-pill">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <span id="loading-text">正在建構芬園鄉 3D 六角浮島模型…</span>
+        </div>
+      </div>
+
+      <!-- Top-left Brand Banner & Floating Pill Toolbar -->
+      <header class="hud-top-left">
+        <div class="brand-card">
+          <div class="brand-wordmark">FENYUAN<br />ISLANDS.</div>
+          <div class="brand-meta">
+            <div class="brand-title">彰化芬園 × 八卦山與貓羅溪</div>
+            <div class="brand-sub">FENYUAN TOWNSHIP 3D DIORAMA</div>
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="pill-group" role="group" aria-label="日夜時段切換">
+            <button class="pill-btn" data-time="dawn" title="清晨 06:00">
+              <span class="icon">🌅</span><span>清晨</span>
+            </button>
+            <button class="pill-btn active" data-time="day" title="白天 12:00">
+              <span class="icon">☀️</span><span>白天</span>
+            </button>
+            <button class="pill-btn" data-time="dusk" title="黃昏 18:00">
+              <span class="icon">🌇</span><span>黃昏</span>
+            </button>
+            <button class="pill-btn" data-time="night" title="夜晚 21:00">
+              <span class="icon">🌙</span><span>夜晚</span>
+            </button>
+          </div>
+
+          <div class="pill-group" role="group" aria-label="圖層與模式控制">
+            <button class="pill-btn active" id="btn-labels" title="顯示/隱藏地標名牌">
+              <span class="icon">🏷️</span><span>名牌</span>
+            </button>
+            <button class="pill-btn active" id="btn-couriers" title="顯示/隱藏旅人人物">
+              <span class="icon">🚶</span><span>旅人</span>
+            </button>
+            <button class="pill-btn active" id="btn-flows" title="顯示/隱藏動線弧線">
+              <span class="icon">🔗</span><span>動線</span>
+            </button>
+            <button class="pill-btn" id="btn-pause" title="暫停/繼續模擬">
+              <span class="icon">⏸</span><span>暫停</span>
+            </button>
+            <button class="pill-btn" id="btn-aerial" title="切換鳥瞰視角">
+              <span class="icon">🦅</span><span>鳥瞰</span>
+            </button>
+            <button class="pill-btn" id="btn-log" title="開啟/關閉芬園動態日誌">
+              <span class="icon">📋</span><span>日誌</span>
+            </button>
+            <button class="pill-btn" id="btn-bgm" title="播放/暫停鄉間舒緩配樂">
+              <span class="icon">🎵</span><span>配樂</span>
+            </button>
+            <button class="pill-btn active" id="btn-voice" title="切換點選地標時的語音導覽">
+              <span class="icon">🔊</span><span>語音</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Top-right Quick Actions -->
+      <div class="hud-top-right">
+        <button class="quick-btn" id="btn-overview" title="回到全景視角 (Esc)">
+          <span>↗</span><span>全景</span>
+        </button>
+      </div>
+
+      <!-- Left Floating Detail Drawer -->
+      <article id="detail-card" class="detail-card hidden" aria-live="polite" inert>
+        <div class="detail-header">
+          <div>
+            <div class="detail-eyebrow" id="detail-eyebrow">ISLAND 01</div>
+            <h2 class="detail-title" id="detail-title">芬園寶藏寺</h2>
+            <p class="detail-subtitle" id="detail-subtitle">進芬村・縣定古蹟</p>
+          </div>
+          <button class="close-btn" id="btn-close-detail" aria-label="關閉詳情">✕</button>
+        </div>
+        <div class="detail-voice-bar" id="detail-voice-bar">
+          <button type="button" class="voice-play-btn" id="btn-speak-now">🔊 播放語音導覽</button>
+          <span class="voice-status" id="voice-status-text">支援中文語音朗讀導覽</span>
+        </div>
+        <p class="detail-summary" id="detail-summary"></p>
+        <div class="detail-transit" id="detail-transit"></div>
+        <div class="detail-section">
+          <div class="section-label" id="detail-items-label">必訪亮點與風土特色</div>
+          <ul class="detail-items" id="detail-items"></ul>
+        </div>
+        <div class="detail-section" id="detail-links-section">
+          <div class="section-label" id="detail-links-label">串聯地方與旅遊動線</div>
+          <div class="chip-list" id="detail-chips"></div>
+        </div>
+      </article>
+
+      <!-- Floating City Log Panel -->
+      <aside id="city-log" class="city-log hidden" aria-label="芬園旅人動態日誌" inert>
+        <div class="log-header">
+          <div>
+            <span class="log-eyebrow">FENYUAN LOG</span>
+            <span class="log-title">芬園漫遊動態日誌</span>
+          </div>
+          <button class="close-btn" id="btn-close-log" aria-label="關閉日誌">✕</button>
+        </div>
+        <ul class="log-list" id="log-list"></ul>
+      </aside>
+    </main>
+
+    <!-- Right Fenyuan Index Sidebar -->
+    <aside class="sidebar" aria-label="芬園鄉地標、村落與特產索引">
+      <div class="sidebar-top">
+        <div class="sidebar-eyebrow">THE FENYUAN ISLAND INDEX</div>
+        <h1 class="sidebar-heading">把芬園好風景，連起來。</h1>
+        <p class="sidebar-desc">
+          16 座芬園古蹟、步道、農產與聚落浮島 / 14 條動線<br />
+          點擊任一地標或動線，探索八卦山與貓羅溪畔立體風景。
+        </p>
+
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="搜尋寶藏寺、米粉、挑水古道、荔枝…"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="cat-filter-row" role="group" aria-label="分類篩選">
+          <button type="button" class="cat-pill active" data-cat="all">全部</button>
+          <button type="button" class="cat-pill" data-cat="古蹟信仰">古蹟</button>
+          <button type="button" class="cat-pill" data-cat="自然步道">步道</button>
+          <button type="button" class="cat-pill" data-cat="在地產業">產業</button>
+          <button type="button" class="cat-pill" data-cat="文教生活">生活</button>
+        </div>
+
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="islands" role="tab" aria-selected="true">
+            地標總覽 <span class="tab-count" id="count-islands">16</span>
+          </button>
+          <button class="tab-btn" data-tab="flows" role="tab" aria-selected="false">
+            慢旅動線 <span class="tab-count" id="count-flows">14</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-list" id="sidebar-list"></div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+    // =========================================================================
+    // 1. DOMAIN DATA: 彰化縣芬園鄉 16 座浮島 & 14 條慢旅動線
+    // =========================================================================
+    const HEX_R = 2.02;
+    const HEX_SPACING = 2.34;
+
+    const DAY_PRESETS = {
+      dawn: {
+        zenith: '#7a8fc7',
+        horizon: '#f9cbb0',
+        ground: '#d9bfa9',
+        sunPos: [26, 13, 18],
+        sunColor: '#ffbf87',
+        sunIntensity: 1.55,
+        hemiSky: '#ffd9c2',
+        hemiGround: '#82736b',
+        hemiIntensity: 0.78,
+        waterColor: '#7ca7b8',
+        nightFactor: 0.35
+      },
+      day: {
+        zenith: '#89bce3',
+        horizon: '#fdf4ea',
+        ground: '#e7d8ca',
+        sunPos: [22, 32, 20],
+        sunColor: '#fff5e2',
+        sunIntensity: 2.05,
+        hemiSky: '#eef7ff',
+        hemiGround: '#b6a48e',
+        hemiIntensity: 0.96,
+        waterColor: '#7fc2cc',
+        nightFactor: 0.0
+      },
+      dusk: {
+        zenith: '#56598f',
+        horizon: '#f3986d',
+        ground: '#8f6965',
+        sunPos: [-28, 11, -14],
+        sunColor: '#ff8f52',
+        sunIntensity: 1.65,
+        hemiSky: '#ffaa7b',
+        hemiGround: '#54424c',
+        hemiIntensity: 0.72,
+        waterColor: '#67849c',
+        nightFactor: 0.65
+      },
+      night: {
+        zenith: '#10182b',
+        horizon: '#233252',
+        ground: '#121928',
+        sunPos: [-18, 25, -20],
+        sunColor: '#8db4ff',
+        sunIntensity: 0.72,
+        hemiSky: '#3b4f7a',
+        hemiGround: '#1a2030',
+        hemiIntensity: 0.56,
+        waterColor: '#1f364d',
+        nightFactor: 1.0
+      }
+    };
+
+    const ISLANDS = [
+      {
+        id: 'fengkeng',
+        num: '01',
+        name: '楓坑米粉文化村',
+        subtitle: '楓坑村・台灣米粉故鄉',
+        district: '芬園北隅・八卦台地峽谷',
+        category: '在地產業',
+        q: 0, r: -2,
+        accentColor: '#db6a41',
+        deckColor: '#f3e5d5',
+        transit: '台14線彰南路五段轉楓坑聚落，鄰近台中烏日交界。',
+        summary: '百年手工米粉重要發源地，受惠於八卦台地峽谷強勁的九降風與清澈泉水，風乾出的純米米粉潔白Ｑ彈，街道常見一排排披掛曝曬的雪白米粉架。',
+        items: [
+          { title: '傳統日光風乾米粉架', tag: '百年工法', desc: '順著山谷氣流天然風乾，呈現如白色浪簾般的聚落風景。' },
+          { title: '楓坑社區米粉體驗', tag: '食農體驗', desc: '走訪傳統製粉廠，了解蒸米、壓絲、披粉與日曬工序。' },
+          { title: '古早味炒米粉肉粽', tag: '必吃美食', desc: '拌入紅蔥頭與高麗菜的古早味炒米粉，是當地人最驕傲的日常美味。' }
+        ]
+      },
+      {
+        id: 'dino_park',
+        num: '02',
+        name: '古生物奇幻樂園',
+        subtitle: '舊社・親子恐龍樂園',
+        district: '芬園東北・台14線旁',
+        category: '文教生活',
+        q: 1, r: -2,
+        accentColor: '#5ea864',
+        deckColor: '#e4edd9',
+        transit: '省道台14線彰南路旁，緊鄰台中霧峰與南投草屯門戶。',
+        summary: '結合大型擬真會動恐龍造景、卡丁車賽道與戲水玩沙區的親子主題園區，在綠意丘陵間打造出充滿歡笑的史前冒險基地。',
+        items: [
+          { title: '巨型動態腕龍與暴龍區', tag: '人氣打卡', desc: '園區穿梭著會搖頭擺尾的史前巨獸模型，深受小朋友喜愛。' },
+          { title: '叢林賽車與氣墊城堡', tag: '親子放電', desc: '多元戶外體能遊具與滑草坡，適合全家大小同遊。' },
+          { title: '芬園門戶觀光節點', tag: '交通樞紐', desc: '串聯台中霧峰與芬園鄉內觀光動線的第一站。' }
+        ]
+      },
+      {
+        id: 'pumao_flower',
+        num: '03',
+        name: '埔茂花市園區',
+        subtitle: '嘉中街・療癒花草溫室',
+        district: '芬園東北・貓羅溪西側',
+        category: '在地產業',
+        q: 2, r: -2,
+        accentColor: '#d96f8f',
+        deckColor: '#f5e4ea',
+        transit: '台14線轉嘉中街可達，附設大型庭園停車與休憩空間。',
+        summary: '集結多肉植物、季節花卉溫室、園藝資材與親子遊戲區的複合式花市，四季花開不斷，是中部愛花人與家庭客的秘密後花園。',
+        items: [
+          { title: '玻璃溫室多肉與草花區', tag: '園藝精選', desc: '陳列數百種多肉植栽、香草盆栽與季節草花，選購輕鬆療癒。' },
+          { title: '親子戲水池與溜滑梯', tag: '家庭同樂', desc: '賞花同時設有兒童戶外設施，打造友善慢活庭園。' },
+          { title: '綠意咖啡休憩棚架', tag: '午茶時光', desc: '在花香與樹蔭下品嚐飲品，享受鄉間悠閒節奏。' }
+        ]
+      },
+      {
+        id: 'tiaoshui_trail',
+        num: '04',
+        name: '挑水古道桐花林',
+        subtitle: '大竹・東坪・四月桐花雪',
+        district: '八卦山東麓・山林步道',
+        category: '自然步道',
+        q: -1, r: -1,
+        accentColor: '#569a5c',
+        deckColor: '#e2ecdc',
+        transit: '縣道139號或員草路一段159巷進入，入口設有仿鳥居拱門。',
+        summary: '清代先民挑水下山生活必經的山間古道，沿途保留龍鳳湧泉古井遺跡；每逢四、五月油桐花盛開，雪白落花鋪滿石階如夢似幻。',
+        items: [
+          { title: '仿日式鳥居古道入口', tag: '經典地標', desc: '朱紅拱門映襯翠綠山林，是攝影與健行旅人必拍起點。' },
+          { title: '龍鳳湧泉百年古井', tag: '歷史記憶', desc: '見證先民艱辛取水歲月的終年湧泉遺址，泉水清冽。' },
+          { title: '彰化桐花祭賞花步道', tag: '季節盛景', desc: '春夏之交白雪般的五月雪飄落林道，生態蝴蝶翩翩起舞。' }
+        ]
+      },
+      {
+        id: 'furong_temple',
+        num: '05',
+        name: '福榕宮（泡麵土地公）',
+        subtitle: '大彰路・139縣道必停站',
+        district: '八卦山稜線・139縣道旁',
+        category: '古蹟信仰',
+        q: 0, r: -1,
+        accentColor: '#d97b34',
+        deckColor: '#f6e7d4',
+        transit: '縣道139號大彰路二段旁，自行車與重機車友最愛休憩點。',
+        summary: '位於139縣道山稜線上的知名土地公廟，因熱情免費提供泡麵給香客與單車騎士暖胃而爆紅全臺，香火與人情味同樣濃厚。',
+        items: [
+          { title: '免費熱呼呼泡麵結緣區', tag: '人情味地標', desc: '全天候備有熱水與各式泡麵，讓山路騎乘的旅人隨時補充體力。' },
+          { title: '百年老榕樹與紅燈籠簷廊', tag: '信仰守護', desc: '大榕樹蔭遮天，護佑往來八卦山脈的農民與旅人平安。' },
+          { title: '139 單車騎士集結廣場', tag: '車友聖地', desc: '每逢假日匯聚數百台自行車與重機，形成熱鬧的山線風景。' }
+        ]
+      },
+      {
+        id: 'shekou_town',
+        num: '06',
+        name: '芬園鄉公所・社口老街',
+        subtitle: '社口村・行政與生活核心',
+        district: '芬園核心・彰南路四段',
+        category: '文教生活',
+        q: 1, r: -1,
+        accentColor: '#c9623b',
+        deckColor: '#f4e8dc',
+        transit: '省道台14線（彰南路四段）與社口街交會，客運主要停靠區。',
+        summary: '芬園鄉行政中樞所在，社口街區保有純樸的台灣傳統街屋與菜市場人情味，每逢鄉內米食節或夏日音樂會總是熱鬧非凡。',
+        items: [
+          { title: '芬園鄉公所行政廣場', tag: '鄉治中心', desc: '統籌全鄉15村建設與農業推廣的核心地標。' },
+          { title: '社口老街傳統騎樓街屋', tag: '生活日常', desc: '百年雜貨店、小吃攤與早晨市場展現濃濃在地生活感。' },
+          { title: '社區米食節文化舞台', tag: '節慶聚落', desc: '匯聚炒米粉、肉粽與竹筍料理的鄉親同樂廣場。' }
+        ]
+      },
+      {
+        id: 'golden_trumpet',
+        num: '07',
+        name: '黃花風鈴木河堤步道',
+        subtitle: '彰南路・三月金色花海廊道',
+        district: '芬園東側・貓羅溪畔',
+        category: '自然步道',
+        q: 2, r: -1,
+        accentColor: '#e0a928',
+        deckColor: '#f7efd2',
+        transit: '台14線彰南路一段至三段河堤側道，春季賞花熱門路線。',
+        summary: '綿延數公里的河堤道路兩側遍植黃花風鈴木，每年三月春風吹拂時金黃花朵爆開，與藍天及貓羅溪水交織成燦爛的金色隧道。',
+        items: [
+          { title: '黃金花海漫步大道', tag: '春日限定', desc: '滿樹金黃花球迎風搖曳，落英繽紛宛如鋪上金色地毯。' },
+          { title: '貓羅溪河堤自行車道', tag: '水岸慢騎', desc: '平緩舒適的堤頂綠道，適合散步慢跑與迎風騎行。' },
+          { title: '田園水圳映花景致', tag: '鄉村詩意', desc: '金黃倒影映入灌溉水圳與稻田間，展現純粹的彰化農村美感。' }
+        ]
+      },
+      {
+        id: 'wende_school',
+        num: '08',
+        name: '文德國小生態校園',
+        subtitle: '大竹村・139縣道森林小學',
+        district: '八卦山稜線・大竹村',
+        category: '文教生活',
+        q: -2, r: 0,
+        accentColor: '#4e8a6e',
+        deckColor: '#e2ede4',
+        transit: '縣道139號大彰路一段，鄰近八卦山自然生態保護區。',
+        summary: '坐落於八卦山綠蔭懷抱中的特色山林小學，以生態教育、老鷹觀察與食農課程聞名，校園處處可見童趣彩繪與自然教室。',
+        items: [
+          { title: '八卦山生態觀察教室', tag: '環境教育', desc: '每年春季觀察灰面鵟鷹過境八卦山，培養學童愛護山林的心。' },
+          { title: '森林樹屋與彩繪跑道', tag: '特色校園', desc: '綠意環繞的開放式校園空間，融合山區自然地景。' },
+          { title: '大竹村竹林茶香聚落', tag: '山村風土', desc: '周邊丘陵保有早期竹林與農作景觀，寧靜清幽。' }
+        ]
+      },
+      {
+        id: 'lychee_park',
+        num: '09',
+        name: '就是愛荔枝樂園',
+        subtitle: '德興・八卦山紅寶石果園',
+        district: '芬園山腰・中山路',
+        category: '在地產業',
+        q: -1, r: 0,
+        accentColor: '#cf4c56',
+        deckColor: '#f6e1e2',
+        transit: '中山路167號（芬園休閒體健園區），可串聯139縣道與寶藏寺。',
+        summary: '芬園為台灣重要荔枝產區，園區以俏皮的荔枝文化為主題，結合草皮親子設施、特色餐廳與夏季黑葉、糯米荔枝果園風光。',
+        items: [
+          { title: '巨型紅荔枝主題裝置藝術', tag: '園區招牌', desc: '飽滿鮮紅的荔枝造型涼亭與愛心拱門，展現地方農產魅力。' },
+          { title: '芬園黑葉與糯米荔枝林', tag: '盛夏果香', desc: '每年6-7月果實結實纍纍，果肉晶瑩甜美多汁。' },
+          { title: '山坡大草皮與親子溜索', tag: '親子休憩', desc: '視野開闊的山丘草地，遠眺台中盆地與山谷雲霧。' }
+        ]
+      },
+      {
+        id: 'baozang_temple',
+        num: '10',
+        name: '芬園寶藏寺',
+        subtitle: '進芬村・縣定古蹟三巖二寺',
+        district: '芬園中心・彰南路三段',
+        category: '古蹟信仰',
+        q: 0, r: 0,
+        accentColor: '#c94b3b',
+        deckColor: '#f6e3dc',
+        transit: '台14線彰南路三段135巷，全鄉信仰中心與旅遊起點。',
+        summary: '創建於清康熙年間（1672年），與鹿港龍山寺、花壇虎山巖等並稱中部「三巖二寺」，主祀觀音與媽祖，寺內保存「寶山第一」古匾與精緻木雕泥塑。',
+        items: [
+          { title: '清代三進大殿與燕尾屋脊', tag: '縣定古蹟', desc: '莊嚴宏偉的傳統閩粵合壁廟宇建築，工藝細緻典雅。' },
+          { title: '「寶山第一」御賜古匾', tag: '百年文物', desc: '相傳嘉慶君遊台灣時所贈，見證芬園三百餘年開墾歷史。' },
+          { title: '山門牌樓與祈福長廊', tag: '信仰樞紐', desc: '紅燈籠高掛的廟埕廣場，凝聚芬園各庄頭的深厚情感。' }
+        ]
+      },
+      {
+        id: 'farmers_market',
+        num: '11',
+        name: '芬園鄉農會・米食市集',
+        subtitle: '竹林・芬園三寶產銷中心',
+        district: '芬園中段・彰南路旁',
+        category: '在地產業',
+        q: 1, r: 0,
+        accentColor: '#d98a2b',
+        deckColor: '#f6ebd5',
+        transit: '台14線彰南路四段與進芬交界，備有農特產展售中心。',
+        summary: '匯集「芬園三寶」——楓坑米粉、八卦山鳳梨與黑葉荔枝的產銷基地，並結合稻米、咖啡與農村文創伴手禮，把最新鮮的土地滋味打包回家。',
+        items: [
+          { title: '芬園三寶伴手禮專區', tag: '產地直送', desc: '一站購足手工日曬米粉、鮮甜鳳梨酥與在地荔枝乾加工品。' },
+          { title: '穀倉意象農村市集棚架', tag: '假日好市', desc: '小農直賣當季蔬果、竹筍與傳統米苔目、草仔粿。' },
+          { title: '青農咖啡與米食研發坊', tag: '地方創生', desc: '將傳統米糧與八卦山咖啡結合，創造新型態農村品牌。' }
+        ]
+      },
+      {
+        id: 'maoluo_view',
+        num: '12',
+        name: '貓羅溪九九峰展望堤',
+        subtitle: '溪頭村・水岸山嵐大景',
+        district: '芬園東界・貓羅溪畔',
+        category: '自然步道',
+        q: 2, r: 0,
+        accentColor: '#3f84bd',
+        deckColor: '#dcebf2',
+        transit: '溪頭村河堤道路與利民橋畔，隔溪望向南投草屯。',
+        summary: '彰化縣唯一位於八卦山東麓的芬園鄉，在東界貓羅溪畔可清楚遠眺對岸南投九九峰連綿鋸齒狀山巒，清晨薄霧與黃昏餘暉格外動人。',
+        items: [
+          { title: '九九峰鋸齒山巒展望台', tag: '地理絕景', desc: '站在木棧觀景台東望，層巒疊翠的火炎山九九峰盡收眼底。' },
+          { title: '貓羅溪水岸濕地與蘆葦', tag: '生態水脈', desc: '白鷺鷥與水鳥棲息的河岸風光，見證彰化與南投的地理交界。' },
+          { title: '跨越溪流的橋梁光影', tag: '夕陽名所', desc: '黃昏時橘紅晚霞灑落溪面，是攝影愛好者秘藏取景點。' }
+        ]
+      },
+      {
+        id: 'pineapple_hills',
+        num: '13',
+        name: '八卦山紅土鳳梨園',
+        subtitle: '同安・中崙・酸甜金鑽丘陵',
+        district: '芬園西南・八卦山紅土台地',
+        category: '在地產業',
+        q: -2, r: 1,
+        accentColor: '#c96f32',
+        deckColor: '#f4e3d4',
+        transit: '縣道139號接同安、中崙村農路，鄰近員林與草屯交界。',
+        summary: '八卦山脈富含鐵質的微酸性紅土丘陵，排水極佳且日照充足，孕育出香氣濃郁、果肉細緻的金鑽與土鳳梨，成排的鳳梨田景觀壯闊可愛。',
+        items: [
+          { title: '層疊紅土鳳梨梯田', tag: '山坡地景', desc: '紅褐色土壤襯托翠綠鋸齒葉與金黃果實，色彩鮮明耀眼。' },
+          { title: '產地現切鳳梨與果乾舖', tag: '鮮甜滋味', desc: '夏季採收季可品嚐現削甜美鳳梨與無添加鳳梨果乾。' },
+          { title: '八卦山日落展望坡', tag: '開闊視野', desc: '向西可眺望彰化平原與台灣海峽晚霞，心曠神怡。' }
+        ]
+      },
+      {
+        id: 'baozang_trail',
+        num: '14',
+        name: '寶藏寺後山健行步道',
+        subtitle: '進芬・相思林蔭森呼吸',
+        district: '芬園中南・寶藏寺後方山麓',
+        category: '自然步道',
+        q: -1, r: 1,
+        accentColor: '#4e9158',
+        deckColor: '#e0ecd9',
+        transit: '由芬園寶藏寺後方石階出發，環狀步道輕鬆好走。',
+        summary: '緊鄰寶藏寺後方的親民健行步道，沿途相思樹、樟樹與竹林交錯，登頂涼亭可俯瞰芬園田野聚落與貓羅溪谷，是鄉親晨運的綠肺後花園。',
+        items: [
+          { title: '廟宇接山林的雙重體驗', tag: '文化健行', desc: '參拜祈福後直接踏上林蔭石階，動靜皆宜。' },
+          { title: '山頂觀景木涼亭', tag: '俯瞰全鄉', desc: '微風吹拂下俯瞰社口、進芬屋瓦與整齊綠油油稻田。' },
+          { title: '林間生態鳥語步道', tag: '舒壓慢走', desc: '坡度平緩友善，五色鳥與蝴蝶常現身枝頭相伴。' }
+        ]
+      },
+      {
+        id: 'fenyuan_school',
+        num: '15',
+        name: '芬園國中・運動綠園',
+        subtitle: '竹林・青春跑道與文教聚落',
+        district: '芬園中南・彰南路三段',
+        category: '文教生活',
+        q: 0, r: 1,
+        accentColor: '#3f84bd',
+        deckColor: '#e3ebf4',
+        transit: '台14線彰南路三段旁，鄰近寶藏寺與農會商圈。',
+        summary: '培育無數芬園學子的鄉內重要學府，擁有紅土色標準操場、綠樹成蔭的教學大樓與社區共用的運動綠地，承載世代鄉親的青春記憶。',
+        items: [
+          { title: '紅色環形操場與綠茵球場', tag: '活力校園', desc: '傍晚常見鄉親與學生在操場健走慢跑，充滿朝氣。' },
+          { title: '在地藝文與社團展演', tag: '教育扎根', desc: '結合社區推動鄉土教育與傳統藝陣技藝傳承。' },
+          { title: '林蔭通學步道', tag: '安全友善', desc: '串聯周邊住宅與商店區的整潔綠色人行廊道。' }
+        ]
+      },
+      {
+        id: 'qielao_plaza',
+        num: '16',
+        name: '茄荖社區・同安寮廣場',
+        subtitle: '茄荖・十二庄迎媽祖文化',
+        district: '芬園東南・同安寮與茄荖村',
+        category: '古蹟信仰',
+        q: 1, r: 1,
+        accentColor: '#d45a46',
+        deckColor: '#f4e5db',
+        transit: '台14丁線芬草路與縣道148線員草路交會一帶，近草屯。',
+        summary: '承襲清代以來「同安寮十二庄請媽祖」百年民俗無形文化資產，保留傳統紅磚三合院聚落與廣闊金黃稻田，展現濃厚宗族與土地情感。',
+        items: [
+          { title: '同安寮十二庄請媽祖廣場', tag: '民俗資產', desc: '每年農曆三月迎請彰化媽祖遶境駐駕祈雨安境，鑼鼓喧天。' },
+          { title: '傳統紅磚三合院聚落', tag: '農村建築', desc: '正身護龍與稻埕空間完整保留，訴說百年拓墾史。' },
+          { title: '茄荖黃金稻浪與彩繪牆', tag: '農村再生', desc: '隨季節變換翠綠與金黃的平坦良田，景色恬靜怡人。' }
+        ]
+      }
+    ];
+
+    const FLOWS = [
+      { id: 'F1', title: '香火朝聖軸', from: 'baozang_temple', to: 'qielao_plaza', color: '#db6a41', resource: '信仰文化線', desc: '從縣定古蹟寶藏寺串聯福榕宮與同安寮十二庄請媽祖文化圈。' },
+      { id: 'F2', title: '139 單車景觀線', from: 'furong_temple', to: 'wende_school', color: '#569a5c', resource: '稜線騎行', desc: '沿縣道139號八卦山稜線串聯泡麵土地公、挑水古道與文德國小。' },
+      { id: 'F3', title: '楓坑米粉食旅線', from: 'fengkeng', to: 'farmers_market', color: '#e08938', resource: '米食產銷', desc: '百年日曬楓坑米粉經社口老街直送芬園鄉農會與伴手禮市集。' },
+      { id: 'F4', title: '春日雙花賞花線', from: 'tiaoshui_trail', to: 'pumao_flower', color: '#e0a928', resource: '季節花海', desc: '從挑水古道四月桐花雪漫步到貓羅溪黃花風鈴木與埔茂花市。' },
+      { id: 'F5', title: '親子同樂放電線', from: 'dino_park', to: 'lychee_park', color: '#cf4c56', resource: '親子出遊', desc: '古生物恐龍樂園接續埔茂花市溫室，再到愛荔枝樂園大草皮放電。' },
+      { id: 'F6', title: '紅土果香採果線', from: 'pineapple_hills', to: 'farmers_market', color: '#c96f32', resource: '芬園三寶', desc: '八卦山紅土鳳梨與黑葉荔枝鮮採直送農會展售中心。' },
+      { id: 'F7', title: '文化健行朝山線', from: 'baozang_temple', to: 'tiaoshui_trail', color: '#4e9158', resource: '森呼吸步徑', desc: '寶藏寺參拜後經後山健行步道，接續挑水古道享受滿滿芬多精。' },
+      { id: 'F8', title: '貓羅溪東岸風光線', from: 'golden_trumpet', to: 'qielao_plaza', color: '#3f84bd', resource: '水岸景觀', desc: '沿貓羅溪河堤遠眺九九峰鋸齒山巒，一路漫遊至茄荖稻浪聚落。' },
+      { id: 'F9', title: '在地通學生活圈', from: 'wende_school', to: 'fenyuan_school', color: '#4888b8', resource: '文教日常', desc: '連接山區文德國小、社口鄉公所生活圈與芬園國中操場綠園。' },
+      { id: 'F10', title: '彰南路商業動脈', from: 'fengkeng', to: 'baozang_temple', color: '#c94b3b', resource: '台14線縱貫', desc: '沿台14線彰南路南北串聯楓坑、社口老街與進芬寶藏寺核心。' },
+      { id: 'F11', title: '泡麵車友補給線', from: 'furong_temple', to: 'shekou_town', color: '#d97b34', resource: '山海補給', desc: '139縣道車友於福榕宮享用泡麵後，下山至社口街區品嚐小吃。' },
+      { id: 'F12', title: '山水農村深度遊', from: 'pineapple_hills', to: 'maoluo_view', color: '#8a6bbf', resource: '橫貫山河', desc: '從西側八卦山紅土丘陵出發，橫跨寶藏寺直抵東側貓羅溪畔。' },
+      { id: 'F13', title: '社區節慶米食線', from: 'fengkeng', to: 'qielao_plaza', color: '#d45a46', resource: '米食文化', desc: '以楓坑米粉為起點，經農會串聯茄荖同安寮傳統節慶米食宴。' },
+      { id: 'F14', title: '綠色慢旅環鄉線', from: 'lychee_park', to: 'golden_trumpet', color: '#3a9ea5', resource: '慢活環線', desc: '結合果園、山林步道與溪畔花道的芬園一日綠色慢旅推薦。' }
+    ];
+
+    const ISLAND_MAP = new Map(ISLANDS.map(i => [i.id, i]));
+    const FLOW_MAP = new Map(FLOWS.map(f => [f.id, f]));
+
+    // =========================================================================
+    // 2. AUDIO & SPEECH CONTROLLER (Zero-dependency Web Audio + Web Speech zh-TW)
+    // =========================================================================
+    function createAudioController() {
+      let voiceEnabled = true;
+      let bgmEnabled = false;
+      let audioCtx = null;
+      let bgmTimer = null;
+      let activeStateCb = null;
+      let speechState = 'idle';
+
+      // Soft pentatonic pastoral melody for Fenyuan countryside
+      const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 440.00, 392.00];
+      let noteIdx = 0;
+
+      function emitState(state) {
+        speechState = state;
+        if (activeStateCb) activeStateCb(state);
+      }
+
+      function playPluck(freq) {
+        if (!audioCtx || !bgmEnabled) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        const vol = speechState === 'playing' ? 0.015 : 0.045;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.4);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 1.45);
+      }
+
+      function toggleBgm() {
+        if (!bgmEnabled) {
+          try {
+            if (!audioCtx) {
+              const Ctx = window.AudioContext || window.webkitAudioContext;
+              audioCtx = new Ctx();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            bgmEnabled = true;
+            playPluck(notes[noteIdx++ % notes.length]);
+            bgmTimer = setInterval(() => {
+              playPluck(notes[noteIdx++ % notes.length]);
+            }, 950);
+          } catch {
+            bgmEnabled = false;
+          }
+        } else {
+          bgmEnabled = false;
+          if (bgmTimer) {
+            clearInterval(bgmTimer);
+            bgmTimer = null;
+          }
+        }
+        return bgmEnabled;
+      }
+
+      function stopSpeech() {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        emitState('idle');
+      }
+
+      function setVoiceEnabled(on) {
+        voiceEnabled = Boolean(on);
+        if (!voiceEnabled) stopSpeech();
+      }
+
+      function speak(id, text, onStateChange) {
+        if (onStateChange) activeStateCb = onStateChange;
+        if (!('speechSynthesis' in window)) {
+          emitState('unsupported');
+          return;
+        }
+        window.speechSynthesis.cancel();
+        if (!text) {
+          emitState('idle');
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-TW';
+        utter.rate = 1.0;
+        utter.pitch = 1.02;
+        const voices = window.speechSynthesis.getVoices();
+        const zhVoice = voices.find(v => v.lang.includes('zh-TW') || v.lang.includes('zh_TW'))
+          || voices.find(v => v.lang.startsWith('zh'));
+        if (zhVoice) utter.voice = zhVoice;
+
+        utter.onstart = () => emitState('playing');
+        utter.onend = () => emitState('idle');
+        utter.onerror = () => emitState('idle');
+        emitState('playing');
+        window.speechSynthesis.speak(utter);
+      }
+
+      return {
+        toggleBgm,
+        isBgmEnabled: () => bgmEnabled,
+        setVoiceEnabled,
+        isVoiceEnabled: () => voiceEnabled,
+        getSpeechState: () => speechState,
+        speak,
+        stopSpeech
+      };
+    }
+
+    // =========================================================================
+    // 3. ENVIRONMENT: Sky Dome Shader, Water, Foam Rings, Clouds & Sun Cycles
+    // =========================================================================
+    function createEnvironment(scene, renderer) {
+      const emissiveTargets = [];
+      const registeredMatIds = new Set();
+      const animatedBoats = [];
+      const animatedClouds = [];
+      const animatedTurbines = [];
+      const foamRings = [];
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+      scene.environment = envTex;
+      roomEnv.dispose();
+      pmrem.dispose();
+
+      const skyUniforms = {
+        uZenith: { value: new THREE.Color(DAY_PRESETS.day.zenith) },
+        uHorizon: { value: new THREE.Color(DAY_PRESETS.day.horizon) },
+        uGround: { value: new THREE.Color(DAY_PRESETS.day.ground) }
+      };
+
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vWorldPos = worldPos.xyz;
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uZenith;
+          uniform vec3 uHorizon;
+          uniform vec3 uGround;
+          varying vec3 vWorldPos;
+          void main() {
+            float h = normalize(vWorldPos).y;
+            vec3 col = h >= 0.0
+              ? mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.55))
+              : mix(uHorizon, uGround, clamp(-h * 3.0, 0.0, 1.0));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      scene.add(new THREE.Mesh(new THREE.SphereGeometry(165, 32, 20), skyMat));
+
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(DAY_PRESETS.day.waterColor),
+        roughness: 0.30,
+        metalness: 0.12,
+        envMapIntensity: 0.55
+      });
+      const water = new THREE.Mesh(new THREE.CircleGeometry(145, 64), waterMat);
+      water.rotation.x = -Math.PI / 2;
+      water.position.y = -0.18;
+      water.receiveShadow = true;
+      scene.add(water);
+
+      const sharedFoamGeo = new THREE.RingGeometry(HEX_R * 1.05, HEX_R * 1.13, 6);
+      ISLANDS.forEach((isl, idx) => {
+        const x = HEX_SPACING * Math.sqrt(3) * (isl.q + isl.r / 2);
+        const z = HEX_SPACING * 1.5 * isl.r;
+        const foamMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        });
+        const foam = new THREE.Mesh(sharedFoamGeo, foamMat);
+        foam.rotation.x = -Math.PI / 2;
+        foam.rotation.z = Math.PI / 6;
+        foam.position.set(x, -0.165, z);
+        scene.add(foam);
+        foamRings.push({ mesh: foam, mat: foamMat, phase: idx * 0.7 });
+      });
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false
+      });
+      for (let i = 0; i < 5; i++) {
+        const r = 13 + i * 5.2;
+        const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.06, 64), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = -0.168;
+        scene.add(ring);
+      }
+
+      const hemiLight = new THREE.HemisphereLight(
+        DAY_PRESETS.day.hemiSky,
+        DAY_PRESETS.day.hemiGround,
+        DAY_PRESETS.day.hemiIntensity
+      );
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(DAY_PRESETS.day.sunColor, DAY_PRESETS.day.sunIntensity);
+      sunLight.position.set(...DAY_PRESETS.day.sunPos);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 115;
+      const shadowExtent = 24;
+      sunLight.shadow.camera.left = -shadowExtent;
+      sunLight.shadow.camera.right = shadowExtent;
+      sunLight.shadow.camera.top = shadowExtent;
+      sunLight.shadow.camera.bottom = -shadowExtent;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      // Outer Perimeter Islets + Eastern Jiujiufeng (九九峰) Miniature Peaks
+      const sandMat = new THREE.MeshStandardMaterial({ color: '#e6d8be', roughness: 0.88, flatShading: true });
+      const hillMat = new THREE.MeshStandardMaterial({ color: '#8ab875', roughness: 0.85, flatShading: true });
+      const peakMat = new THREE.MeshStandardMaterial({ color: '#789e69', roughness: 0.88, flatShading: true });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: '#f9f6f0', roughness: 0.5, flatShading: true });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#8a624a', roughness: 0.9 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#6ea65e', roughness: 0.8, flatShading: true });
+
+      const isletPositions = [
+        [-20.5, -9.5, 1.4],
+        [-17.5, 13.0, 1.3],
+        [17.5, -13.5, 1.3],
+        [20.5, 11.5, 1.4]
+      ];
+      isletPositions.forEach(([x, z, scale], idx) => {
+        const grp = new THREE.Group();
+        grp.position.set(x, -0.12, z);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(scale * 1.1, scale * 1.35, 0.35, 8), sandMat);
+        base.castShadow = true;
+        base.receiveShadow = true;
+        const hill = new THREE.Mesh(new THREE.CylinderGeometry(scale * 0.72, scale * 0.96, 0.25, 8), hillMat);
+        hill.position.y = 0.22;
+        hill.castShadow = true;
+        grp.add(base, hill);
+
+        if (idx % 2 === 0) {
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.2, 6), whiteMat);
+          mast.position.y = 0.9;
+          const rotor = new THREE.Group();
+          rotor.position.set(0, 1.46, 0.05);
+          for (let b = 0; b < 3; b++) {
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.02), whiteMat);
+            blade.position.y = 0.26;
+            const pivot = new THREE.Group();
+            pivot.rotation.z = (b * Math.PI * 2) / 3;
+            pivot.add(blade);
+            rotor.add(pivot);
+          }
+          grp.add(mast, rotor);
+          animatedTurbines.push(rotor);
+        } else {
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.4, 5), trunkMat);
+          trunk.position.y = 0.5;
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.75, 6), leafMat);
+          crown.position.y = 0.95;
+          grp.add(trunk, crown);
+        }
+        scene.add(grp);
+      });
+
+      // Distant Eastern Jiujiufeng Peaks Islet (across Maoluo Creek)
+      const jjfGroup = new THREE.Group();
+      jjfGroup.position.set(18.5, -0.1, -1.5);
+      const jjfBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 0.4, 9), sandMat);
+      jjfGroup.add(jjfBase);
+      const peaks = [
+        [0, 1.6, 0, 1.15, 3.0],
+        [-0.9, 1.2, -1.1, 0.85, 2.3],
+        [0.6, 1.35, 1.1, 0.95, 2.5],
+        [-0.5, 1.0, 1.3, 0.75, 1.9],
+        [0.8, 1.1, -1.2, 0.8, 2.1]
+      ];
+      peaks.forEach(([px, py, pz, r, h]) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), peakMat);
+        cone.position.set(px, py, pz);
+        cone.castShadow = true;
+        cone.receiveShadow = true;
+        jjfGroup.add(cone);
+      });
+      scene.add(jjfGroup);
+
+      // Outer Maoluo Creek / Sea Sailboats (castShadow = false)
+      const hullGeo = new THREE.BoxGeometry(0.26, 0.11, 0.56);
+      const mastGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.6, 5);
+      const sailGeo = new THREE.ConeGeometry(0.22, 0.48, 3);
+      const hullMat = new THREE.MeshStandardMaterial({ color: '#d87a52', roughness: 0.7, flatShading: true });
+      const sailMat = new THREE.MeshStandardMaterial({ color: '#fffaf2', roughness: 0.5, side: THREE.DoubleSide });
+      const mastMat = new THREE.MeshStandardMaterial({ color: '#7a5946', roughness: 0.9 });
+
+      for (let i = 0; i < 4; i++) {
+        const boat = new THREE.Group();
+        const hull = new THREE.Mesh(hullGeo, hullMat);
+        const mast = new THREE.Mesh(mastGeo, mastMat);
+        mast.position.y = 0.33;
+        const sail = new THREE.Mesh(sailGeo, sailMat);
+        sail.position.set(0, 0.38, 0.04);
+        sail.scale.set(0.18, 1, 1);
+        boat.add(hull, mast, sail);
+        const radius = 15.2 + i * 1.25;
+        const phase = i * 1.65;
+        boat.position.set(Math.cos(phase) * radius, -0.1, Math.sin(phase) * radius);
+        scene.add(boat);
+        animatedBoats.push({ mesh: boat, radius, phase, speed: 0.035 + i * 0.008 });
+      }
+
+      // Drifting Low-Poly Clouds
+      const cloudPuffGeo = new THREE.IcosahedronGeometry(1, 1);
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.95,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.88
+      });
+      for (let i = 0; i < 8; i++) {
+        const cloud = new THREE.Group();
+        [
+          [0, 0, 0, 0.84],
+          [0.64, -0.08, 0.1, 0.62],
+          [-0.6, -0.1, -0.1, 0.58]
+        ].forEach(([px, py, pz, r]) => {
+          const puff = new THREE.Mesh(cloudPuffGeo, cloudMat);
+          puff.position.set(px, py, pz);
+          puff.scale.set(r, r * 0.58, r);
+          cloud.add(puff);
+        });
+        cloud.position.set(-20 + ((i * 6.5) % 40), 8.2 + (i % 3) * 0.9, -12 + i * 3.5);
+        scene.add(cloud);
+        animatedClouds.push({ mesh: cloud, speed: 0.24 + (i % 3) * 0.08 });
+      }
+
+      let currentKey = 'day';
+      let transitionProgress = 1;
+      let fromState = clonePreset(DAY_PRESETS.day);
+      let targetState = clonePreset(DAY_PRESETS.day);
+      let nightFactor = 0;
+
+      function clonePreset(p) {
+        return {
+          zenith: new THREE.Color(p.zenith),
+          horizon: new THREE.Color(p.horizon),
+          ground: new THREE.Color(p.ground),
+          sunPos: new THREE.Vector3(...p.sunPos),
+          sunColor: new THREE.Color(p.sunColor),
+          sunIntensity: p.sunIntensity,
+          hemiSky: new THREE.Color(p.hemiSky),
+          hemiGround: new THREE.Color(p.hemiGround),
+          hemiIntensity: p.hemiIntensity,
+          waterColor: new THREE.Color(p.waterColor),
+          nightFactor: p.nightFactor
+        };
+      }
+
+      function applyEmissives() {
+        const glowFactor = THREE.MathUtils.smoothstep(nightFactor, 0.25, 0.95);
+        for (const item of emissiveTargets) {
+          item.material.emissiveIntensity = glowFactor * item.maxIntensity;
+        }
+      }
+
+      function setTimePreset(key) {
+        if (!DAY_PRESETS[key] || key === currentKey) return;
+        currentKey = key;
+        fromState = {
+          zenith: skyUniforms.uZenith.value.clone(),
+          horizon: skyUniforms.uHorizon.value.clone(),
+          ground: skyUniforms.uGround.value.clone(),
+          sunPos: sunLight.position.clone(),
+          sunColor: sunLight.color.clone(),
+          sunIntensity: sunLight.intensity,
+          hemiSky: hemiLight.color.clone(),
+          hemiGround: hemiLight.groundColor.clone(),
+          hemiIntensity: hemiLight.intensity,
+          waterColor: waterMat.color.clone(),
+          nightFactor
+        };
+        targetState = clonePreset(DAY_PRESETS[key]);
+        transitionProgress = 0;
+      }
+
+      function registerEmissive(material, maxIntensity = 1.6) {
+        if (!material || registeredMatIds.has(material.uuid)) return;
+        registeredMatIds.add(material.uuid);
+        emissiveTargets.push({ material, maxIntensity });
+        const glowFactor = THREE.MathUtils.smoothstep(nightFactor, 0.25, 0.95);
+        material.emissiveIntensity = glowFactor * maxIntensity;
+      }
+
+      function update(rawDt, simDt, simElapsed) {
+        for (const f of foamRings) {
+          const wave = Math.sin(simElapsed * 1.8 + f.phase);
+          const s = 1.0 + wave * 0.018;
+          f.mesh.scale.set(s, s, 1);
+          f.mat.opacity = 0.20 + (wave * 0.5 + 0.5) * 0.14;
+        }
+        for (const b of animatedBoats) {
+          const a = b.phase + simElapsed * b.speed;
+          b.mesh.position.set(
+            Math.cos(a) * b.radius,
+            -0.1 + Math.sin(simElapsed * 2.1 + b.phase) * 0.025,
+            Math.sin(a) * b.radius
+          );
+          b.mesh.rotation.y = -a;
+        }
+        for (const c of animatedClouds) {
+          c.mesh.position.x += c.speed * simDt;
+          if (c.mesh.position.x > 22) c.mesh.position.x = -22;
+        }
+        for (const rotor of animatedTurbines) {
+          rotor.rotation.z -= simDt * 1.45;
+        }
+        if (transitionProgress < 1) {
+          transitionProgress = Math.min(1, transitionProgress + rawDt * 1.25);
+          const t = 1 - Math.pow(1 - transitionProgress, 3);
+          skyUniforms.uZenith.value.copy(fromState.zenith).lerp(targetState.zenith, t);
+          skyUniforms.uHorizon.value.copy(fromState.horizon).lerp(targetState.horizon, t);
+          skyUniforms.uGround.value.copy(fromState.ground).lerp(targetState.ground, t);
+          sunLight.position.copy(fromState.sunPos).lerp(targetState.sunPos, t);
+          sunLight.color.copy(fromState.sunColor).lerp(targetState.sunColor, t);
+          sunLight.intensity = THREE.MathUtils.lerp(fromState.sunIntensity, targetState.sunIntensity, t);
+          hemiLight.color.copy(fromState.hemiSky).lerp(targetState.hemiSky, t);
+          hemiLight.groundColor.copy(fromState.hemiGround).lerp(targetState.hemiGround, t);
+          hemiLight.intensity = THREE.MathUtils.lerp(fromState.hemiIntensity, targetState.hemiIntensity, t);
+          waterMat.color.copy(fromState.waterColor).lerp(targetState.waterColor, t);
+          nightFactor = THREE.MathUtils.lerp(fromState.nightFactor, targetState.nightFactor, t);
+          renderer.shadowMap.needsUpdate = true;
+          applyEmissives();
+        }
+      }
+
+      return { update, setTimePreset, registerEmissive };
+    }
+
+    // =========================================================================
+    // 4. CHIBI CARTOON WALKERS
+    // =========================================================================
+    const charGeoCache = new Map();
+    const charMatCache = new Map();
+    let sharedBlobShadowMat = null;
+
+    function cachedGeo(key, factory) {
+      if (charGeoCache.has(key)) return charGeoCache.get(key);
+      const g = factory();
+      charGeoCache.set(key, g);
+      return g;
+    }
+
+    function getBlobShadowMaterial() {
+      if (sharedBlobShadowMat) return sharedBlobShadowMat;
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(33, 29, 29, 0.36)');
+      grad.addColorStop(1, 'rgba(33, 29, 29, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      sharedBlobShadowMat = new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(canvas),
+        transparent: true,
+        depthWrite: false
+      });
+      return sharedBlobShadowMat;
+    }
+
+    function toonMat(color, opts = {}) {
+      const roughness = opts.roughness ?? 0.58;
+      const metalness = opts.metalness ?? 0.04;
+      const emissive = opts.emissive ?? '';
+      const emissiveIntensity = emissive ? (opts.emissiveIntensity ?? 0.22) : 0;
+      const key = `${color}_${roughness}_${metalness}_${emissive}_${emissiveIntensity}`;
+      if (charMatCache.has(key)) return charMatCache.get(key);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        ...(emissive ? { emissive: new THREE.Color(emissive), emissiveIntensity } : {})
+      });
+      charMatCache.set(key, mat);
+      return mat;
+    }
+
+    function buildHeadgear(headPivot, hatType, hatColor, hairColor) {
+      const hairMat = toonMat(hairColor, { roughness: 0.72 });
+      const hatMat = toonMat(hatColor, { roughness: 0.45 });
+      const whiteMat = toonMat('#fffaf2', { roughness: 0.4 });
+
+      const hairBack = new THREE.Mesh(
+        cachedGeo('hairBack', () => new THREE.SphereGeometry(0.152, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+        hairMat
+      );
+      hairBack.rotation.x = -0.38;
+      hairBack.position.set(0, 0.015, -0.01);
+      headPivot.add(hairBack);
+
+      if (hatType === 'baseball' || hatType === 'cap') {
+        const dome = new THREE.Mesh(
+          cachedGeo('capDome', () => new THREE.SphereGeometry(0.158, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)),
+          hatMat
+        );
+        dome.position.y = 0.025;
+        const visor = new THREE.Mesh(
+          cachedGeo('capVisor', () => new THREE.CylinderGeometry(0.155, 0.155, 0.02, 14, 1, false, -Math.PI * 0.42, Math.PI * 0.84)),
+          hatMat
+        );
+        visor.position.set(0, 0.035, 0.075);
+        const badge = new THREE.Mesh(cachedGeo('capBadge', () => new THREE.SphereGeometry(0.026, 8, 8)), toonMat('#fcea8b'));
+        badge.position.set(0, 0.105, 0.145);
+        headPivot.add(dome, visor, badge);
+      } else if (hatType === 'glasses') {
+        const bangGeo = cachedGeo('bang', () => new THREE.SphereGeometry(0.068, 10, 10));
+        const bangL = new THREE.Mesh(bangGeo, hairMat);
+        bangL.position.set(-0.07, 0.095, 0.105);
+        const bangR = new THREE.Mesh(bangGeo, hairMat);
+        bangR.position.set(0.07, 0.095, 0.105);
+        headPivot.add(bangL, bangR);
+
+        const frameMat = toonMat('#363130', { roughness: 0.3, metalness: 0.3 });
+        const ringGeo = cachedGeo('glassRing', () => new THREE.TorusGeometry(0.042, 0.008, 8, 16));
+        const lensL = new THREE.Mesh(ringGeo, frameMat);
+        lensL.position.set(-0.055, -0.005, 0.145);
+        const lensR = new THREE.Mesh(ringGeo, frameMat);
+        lensR.position.set(0.055, -0.005, 0.145);
+        const bridge = new THREE.Mesh(cachedGeo('glassBridge', () => new THREE.BoxGeometry(0.036, 0.01, 0.01)), frameMat);
+        bridge.position.set(0, 0.005, 0.148);
+        headPivot.add(lensL, lensR, bridge);
+      } else if (hatType === 'sprout') {
+        const hat = new THREE.Mesh(cachedGeo('sproutHat', () => new THREE.CylinderGeometry(0.14, 0.17, 0.09, 14)), hatMat);
+        hat.position.y = 0.095;
+        const brim = new THREE.Mesh(cachedGeo('sproutBrim', () => new THREE.CylinderGeometry(0.20, 0.21, 0.02, 14)), hatMat);
+        brim.position.y = 0.055;
+        const stem = new THREE.Mesh(cachedGeo('sproutStem', () => new THREE.CylinderGeometry(0.01, 0.012, 0.08, 6)), toonMat('#4ea35a'));
+        stem.position.y = 0.17;
+        const leafMat = toonMat('#74c465', { roughness: 0.5 });
+        const leafGeo = cachedGeo('sproutLeaf', () => new THREE.SphereGeometry(0.038, 8, 8));
+        const leafL = new THREE.Mesh(leafGeo, leafMat);
+        leafL.scale.set(1.3, 0.45, 0.8);
+        leafL.position.set(-0.035, 0.21, 0);
+        leafL.rotation.z = 0.45;
+        const leafR = new THREE.Mesh(leafGeo, leafMat);
+        leafR.scale.set(1.3, 0.45, 0.8);
+        leafR.position.set(0.035, 0.21, 0);
+        leafR.rotation.z = -0.45;
+        headPivot.add(hat, brim, stem, leafL, leafR);
+      } else if (hatType === 'beret') {
+        const beret = new THREE.Mesh(cachedGeo('beret', () => new THREE.SphereGeometry(0.165, 14, 10)), hatMat);
+        beret.scale.set(1.08, 0.42, 1.08);
+        beret.position.set(0.02, 0.135, -0.01);
+        beret.rotation.z = -0.22;
+        const stem = new THREE.Mesh(cachedGeo('beretStem', () => new THREE.CylinderGeometry(0.01, 0.012, 0.035, 6)), hatMat);
+        stem.position.set(0.04, 0.195, -0.01);
+        headPivot.add(beret, stem);
+      } else if (hatType === 'sailor') {
+        const crown = new THREE.Mesh(cachedGeo('sailorCrown', () => new THREE.CylinderGeometry(0.135, 0.145, 0.1, 14)), whiteMat);
+        crown.position.y = 0.105;
+        const band = new THREE.Mesh(cachedGeo('sailorBand', () => new THREE.CylinderGeometry(0.146, 0.148, 0.03, 14)), hatMat);
+        band.position.y = 0.075;
+        const brim = new THREE.Mesh(cachedGeo('sailorBrim', () => new THREE.CylinderGeometry(0.19, 0.195, 0.02, 14)), whiteMat);
+        brim.position.y = 0.055;
+        headPivot.add(crown, band, brim);
+      } else if (hatType === 'sunhat') {
+        const crown = new THREE.Mesh(cachedGeo('sunCrown', () => new THREE.CylinderGeometry(0.135, 0.155, 0.09, 14)), hatMat);
+        crown.position.y = 0.095;
+        const ribbon = new THREE.Mesh(cachedGeo('sunRibbon', () => new THREE.CylinderGeometry(0.156, 0.158, 0.028, 14)), toonMat('#db6a41'));
+        ribbon.position.y = 0.072;
+        const brim = new THREE.Mesh(cachedGeo('sunBrim', () => new THREE.CylinderGeometry(0.24, 0.245, 0.02, 16)), hatMat);
+        brim.position.y = 0.055;
+        headPivot.add(crown, ribbon, brim);
+      }
+    }
+
+    function createCartoonCharacter({
+      shirtColor = '#db6a41',
+      pantsColor = '#3f4959',
+      skinTone = '#ffdfc4',
+      hairColor = '#4a352c',
+      hatColor = '#fcea8b',
+      hatType = 'cap',
+      cargoColor = null,
+      scale = 1.0
+    } = {}) {
+      const root = new THREE.Group();
+      root.scale.setScalar(scale);
+
+      const shadow = new THREE.Mesh(
+        cachedGeo('shadowPlane', () => new THREE.PlaneGeometry(0.42, 0.42)),
+        getBlobShadowMaterial()
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.015;
+      root.add(shadow);
+
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      const shirtMat = toonMat(shirtColor);
+      const pantsMat = toonMat(pantsColor);
+      const skinMat = toonMat(skinTone, { roughness: 0.65 });
+      const shoeMat = toonMat('#fff8f0', { roughness: 0.5 });
+
+      const torso = new THREE.Mesh(cachedGeo('torso', () => new THREE.CapsuleGeometry(0.115, 0.09, 6, 12)), shirtMat);
+      torso.position.y = 0.22;
+      bodyPivot.add(torso);
+
+      const collar = new THREE.Mesh(cachedGeo('collar', () => new THREE.TorusGeometry(0.088, 0.024, 8, 14)), toonMat('#fff8f4'));
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.315;
+      bodyPivot.add(collar);
+
+      const pack = new THREE.Mesh(
+        cachedGeo('pack', () => new RoundedBoxGeometry(0.14, 0.15, 0.08, 2, 0.028)),
+        toonMat(hatColor, { roughness: 0.55 })
+      );
+      pack.position.set(0, 0.22, -0.115);
+      bodyPivot.add(pack);
+
+      const legGeo = cachedGeo('leg', () => new THREE.CapsuleGeometry(0.042, 0.055, 5, 10));
+      const shoeGeo = cachedGeo('shoe', () => new THREE.SphereGeometry(0.048, 10, 8));
+      function makeLeg(side) {
+        const hip = new THREE.Group();
+        hip.position.set(side * 0.06, 0.135, 0);
+        const legMesh = new THREE.Mesh(legGeo, pantsMat);
+        legMesh.position.y = -0.055;
+        const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+        shoe.scale.set(0.95, 0.72, 1.25);
+        shoe.position.set(0, -0.105, 0.016);
+        hip.add(legMesh, shoe);
+        bodyPivot.add(hip);
+        return hip;
+      }
+      const leftLeg = makeLeg(-1);
+      const rightLeg = makeLeg(1);
+
+      const armGeo = cachedGeo('arm', () => new THREE.CapsuleGeometry(0.036, 0.065, 5, 10));
+      const handGeo = cachedGeo('hand', () => new THREE.SphereGeometry(0.038, 10, 10));
+      function makeArm(side) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * 0.135, 0.275, 0);
+        const armMesh = new THREE.Mesh(armGeo, shirtMat);
+        armMesh.position.y = -0.055;
+        armMesh.rotation.z = side * 0.22;
+        const hand = new THREE.Mesh(handGeo, skinMat);
+        hand.position.set(side * 0.018, -0.105, 0);
+        shoulder.add(armMesh, hand);
+        bodyPivot.add(shoulder);
+        return shoulder;
+      }
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+
+      const headPivot = new THREE.Group();
+      headPivot.position.y = 0.455;
+      bodyPivot.add(headPivot);
+
+      const headSphere = new THREE.Mesh(cachedGeo('head', () => new THREE.SphereGeometry(0.148, 18, 14)), skinMat);
+      headPivot.add(headSphere);
+
+      const eyeMat = toonMat('#1d1818', { roughness: 0.08, metalness: 0.1 });
+      const glintMat = toonMat('#ffffff', { roughness: 0.1, emissive: '#ffffff', emissiveIntensity: 0.8 });
+      const eyeGeo = cachedGeo('eye', () => new THREE.SphereGeometry(0.025, 10, 10));
+      const glintGeo = cachedGeo('glint', () => new THREE.SphereGeometry(0.0085, 6, 6));
+      [-1, 1].forEach((side) => {
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.scale.set(0.92, 1.18, 0.75);
+        eye.position.set(side * 0.054, -0.004, 0.136);
+        headPivot.add(eye);
+        const glint = new THREE.Mesh(glintGeo, glintMat);
+        glint.position.set(side * 0.054 - 0.007, 0.007, 0.153);
+        headPivot.add(glint);
+      });
+
+      const blushMat = toonMat('#f68c94', { roughness: 0.7 });
+      const cheekGeo = cachedGeo('cheek', () => new THREE.SphereGeometry(0.024, 8, 8));
+      [-1, 1].forEach((side) => {
+        const cheek = new THREE.Mesh(cheekGeo, blushMat);
+        cheek.scale.set(1.25, 0.65, 0.45);
+        cheek.position.set(side * 0.086, -0.038, 0.122);
+        headPivot.add(cheek);
+      });
+
+      const smile = new THREE.Mesh(
+        cachedGeo('smile', () => new THREE.TorusGeometry(0.022, 0.0055, 6, 12, Math.PI)),
+        toonMat('#783a34')
+      );
+      smile.rotation.z = Math.PI;
+      smile.position.set(0, -0.038, 0.144);
+      headPivot.add(smile);
+
+      buildHeadgear(headPivot, hatType, hatColor, hairColor);
+
+      let cargoGroup = null;
+      if (cargoColor) {
+        cargoGroup = new THREE.Group();
+        cargoGroup.position.set(0, 0.74, 0);
+        const box = new THREE.Mesh(
+          cachedGeo('cargoBox', () => new RoundedBoxGeometry(0.15, 0.14, 0.15, 2, 0.028)),
+          toonMat(cargoColor, { emissive: cargoColor, emissiveIntensity: 0.28, roughness: 0.38 })
+        );
+        const ribbonMat = toonMat('#fff8f0', { roughness: 0.4 });
+        const ribA = new THREE.Mesh(cachedGeo('cargoRibA', () => new THREE.BoxGeometry(0.16, 0.148, 0.03)), ribbonMat);
+        const ribB = new THREE.Mesh(cachedGeo('cargoRibB', () => new THREE.BoxGeometry(0.03, 0.148, 0.16)), ribbonMat);
+        cargoGroup.add(box, ribA, ribB);
+        bodyPivot.add(cargoGroup);
+      }
+
+      function animate(elapsed, phase, isWalking) {
+        if (isWalking) {
+          const t = elapsed * 10.5 + phase * 12;
+          const stride = Math.sin(t);
+          const hop = Math.abs(stride);
+          bodyPivot.position.y = hop * 0.052;
+          bodyPivot.rotation.z = stride * 0.12;
+          headPivot.rotation.z = -stride * 0.06;
+          headPivot.rotation.x = Math.sin(t * 2) * 0.04;
+          leftLeg.rotation.x = stride * 0.65;
+          rightLeg.rotation.x = -stride * 0.65;
+          leftArm.rotation.x = -stride * 0.55;
+          rightArm.rotation.x = stride * 0.55;
+          shadow.scale.setScalar(1 - hop * 0.16);
+          if (cargoGroup) {
+            cargoGroup.position.y = 0.74 + Math.sin(elapsed * 4.5 + phase * 6) * 0.035;
+            cargoGroup.rotation.y = elapsed * 1.8 + phase * 4;
+          }
+        } else {
+          const t = elapsed * 2.8 + phase * 7;
+          bodyPivot.position.y = Math.max(0, Math.sin(t * 0.7)) * 0.025;
+          bodyPivot.rotation.z = Math.sin(t * 0.5) * 0.04;
+          headPivot.rotation.y = Math.sin(t * 0.45) * 0.22;
+          rightArm.rotation.z = 0.35 + Math.sin(elapsed * 6 + phase * 5) * 0.32;
+          rightArm.rotation.x = -0.6;
+          leftArm.rotation.x = 0.08;
+        }
+      }
+
+      return { group: root, animate };
+    }
+
+    // =========================================================================
+    // 5. WORLD BUILDER: Procedural 3D Hexagonal Floating Islands & Landmarks
+    // =========================================================================
+    function axialToWorld(q, r) {
+      const x = HEX_SPACING * Math.sqrt(3) * (q + r / 2);
+      const z = HEX_SPACING * 1.5 * r;
+      return new THREE.Vector3(x, 0, z);
+    }
+
+    function createWorld(scene, env) {
+      const islandGroups = new Map();
+      const islandPositions = new Map();
+      const islandLabelObjects = new Map();
+      const hitMeshes = [];
+      const adjacency = new Map(ISLANDS.map(i => [i.id, []]));
+      const animatedProps = [];
+
+      // Shared named emissive materials (for Night Mode fade)
+      const matWinWarm = new THREE.MeshStandardMaterial({
+        color: '#ffe3a8',
+        emissive: new THREE.Color('#ffbe55'),
+        emissiveIntensity: 0,
+        roughness: 0.25
+      });
+      const matWinCool = new THREE.MeshStandardMaterial({
+        color: '#b8e8ff',
+        emissive: new THREE.Color('#58c7ff'),
+        emissiveIntensity: 0,
+        roughness: 0.25
+      });
+      const matLampGlow = new THREE.MeshStandardMaterial({
+        color: '#fff1b8',
+        emissive: new THREE.Color('#ffd369'),
+        emissiveIntensity: 0,
+        roughness: 0.2
+      });
+      const matGlass = new THREE.MeshStandardMaterial({
+        color: '#bfe8f5',
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.12,
+        metalness: 0.25
+      });
+
+      env.registerEmissive(matWinWarm, 1.9);
+      env.registerEmissive(matWinCool, 1.65);
+      env.registerEmissive(matLampGlow, 2.3);
+
+      const mCache = new Map();
+      function stdMat(color, roughness = 0.72, flat = true) {
+        const key = `${color}_${roughness}_${flat}`;
+        if (mCache.has(key)) return mCache.get(key);
+        const m = new THREE.MeshStandardMaterial({ color, roughness, flatShading: flat });
+        mCache.set(key, m);
+        return m;
+      }
+
+      const rockSideMat = stdMat('#c7b39f', 0.9);
+      const rockRimMat = stdMat('#e8d9c8', 0.85);
+      const trunkMat = stdMat('#7a5640', 0.9);
+      const greenTreeMat = stdMat('#5ca157', 0.8);
+      const pineMat = stdMat('#448549', 0.8);
+      const stoneMat = stdMat('#d4ccc4', 0.85);
+
+      function addTree(parent, x, y, z, scale = 1, color = '#5ca157') {
+        const t = new THREE.Group();
+        t.position.set(x, y, z);
+        t.scale.setScalar(scale);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.28, 6), trunkMat);
+        trunk.position.y = 0.14;
+        const crown1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), stdMat(color, 0.82));
+        crown1.position.y = 0.36;
+        crown1.castShadow = true;
+        const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1), stdMat(color, 0.82));
+        crown2.position.set(0.08, 0.45, 0.04);
+        crown2.castShadow = true;
+        t.add(trunk, crown1, crown2);
+        parent.add(t);
+        return t;
+      }
+
+      function addLamp(parent, x, y, z) {
+        const l = new THREE.Group();
+        l.position.set(x, y, z);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.36, 6), stdMat('#3c3939', 0.5));
+        post.position.y = 0.18;
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), matLampGlow);
+        bulb.position.y = 0.38;
+        l.add(post, bulb);
+        parent.add(l);
+      }
+
+      function addLantern(parent, x, y, z) {
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), matLampGlow);
+        l.scale.set(1, 1.25, 1);
+        l.position.set(x, y, z);
+        parent.add(l);
+      }
+
+      function buildLandmark(isl, grp) {
+        const deckY = 0.30;
+        const id = isl.id;
+
+        if (id === 'fengkeng') {
+          // 01 楓坑米粉文化村: Red-brick workshop + bamboo drying racks with white noodles
+          const shop = new THREE.Mesh(new RoundedBoxGeometry(1.1, 0.65, 0.85, 2, 0.03), stdMat('#b85942'));
+          shop.position.set(-0.45, deckY + 0.32, -0.35);
+          shop.castShadow = true;
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(0.88, 0.42, 4), stdMat('#6e3b2e'));
+          roof.rotation.y = Math.PI / 4;
+          roof.position.set(-0.45, deckY + 0.82, -0.35);
+          roof.castShadow = true;
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.04), matWinWarm);
+          win.position.set(-0.45, deckY + 0.32, 0.08);
+          grp.add(shop, roof, win);
+
+          // Noodle drying racks
+          for (let r = 0; r < 3; r++) {
+            const rz = -0.35 + r * 0.48;
+            const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.58, 6), stdMat('#9c7852'));
+            postL.position.set(0.35, deckY + 0.29, rz);
+            const postR = postL.clone();
+            postR.position.set(1.05, deckY + 0.29, rz);
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.78, 6), stdMat('#9c7852'));
+            bar.rotation.z = Math.PI / 2;
+            bar.position.set(0.7, deckY + 0.55, rz);
+            const noodles = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.34, 0.05), stdMat('#fffdf5', 0.9));
+            noodles.position.set(0.7, deckY + 0.36, rz);
+            noodles.castShadow = true;
+            grp.add(postL, postR, bar, noodles);
+          }
+          addTree(grp, -1.15, deckY, 0.65, 0.85, '#68a65a');
+          addLamp(grp, 0.15, deckY, 0.85);
+        } else if (id === 'dino_park') {
+          // 02 古生物奇幻樂園: Cute low-poly Brachiosaurus + Park Arch + Pavilion
+          const dino = new THREE.Group();
+          dino.position.set(-0.25, deckY, -0.1);
+          const dinoMat = stdMat('#67b06b', 0.75);
+          const body = new THREE.Mesh(new RoundedBoxGeometry(0.55, 0.42, 0.8, 2, 0.14), dinoMat);
+          body.position.set(0, 0.45, 0);
+          body.castShadow = true;
+          const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.85, 8), dinoMat);
+          neck.position.set(0, 0.92, 0.32);
+          neck.rotation.x = 0.28;
+          neck.castShadow = true;
+          const head = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.22, 0.34, 2, 0.08), dinoMat);
+          head.position.set(0, 1.32, 0.52);
+          head.castShadow = true;
+          const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.65, 6), dinoMat);
+          tail.rotation.x = -Math.PI / 2.2;
+          tail.position.set(0, 0.42, -0.62);
+          dino.add(body, neck, head, tail);
+          [[-0.18, 0.25], [0.18, 0.25], [-0.18, -0.25], [0.18, -0.25]].forEach(([lx, lz]) => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.35, 8), dinoMat);
+            leg.position.set(lx, 0.175, lz);
+            dino.add(leg);
+          });
+          grp.add(dino);
+
+          // Colorful arch
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.08, 8, 16, Math.PI), stdMat('#e67b45'));
+          arch.position.set(0.65, deckY + 0.22, 0.6);
+          arch.rotation.y = -0.4;
+          grp.add(arch);
+          addTree(grp, 0.95, deckY, -0.55, 0.95, '#5ca157');
+          addTree(grp, -1.05, deckY, 0.55, 0.8, '#7ab864');
+          addLamp(grp, 0.1, deckY, 0.95);
+        } else if (id === 'pumao_flower') {
+          // 03 埔茂花市園區: Glass greenhouse + vibrant flower rows
+          const base = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.16, 1.0, 2, 0.03), stdMat('#f0e5da'));
+          base.position.set(-0.15, deckY + 0.08, -0.2);
+          const glass = new THREE.Mesh(new RoundedBoxGeometry(1.3, 0.72, 0.9, 2, 0.05), matGlass);
+          glass.position.set(-0.15, deckY + 0.5, -0.2);
+          const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.32, 12, 1, false, 0, Math.PI), matGlass);
+          roof.rotation.z = Math.PI / 2;
+          roof.position.set(-0.15, deckY + 0.85, -0.2);
+          const innerGlow = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.5), matWinWarm);
+          innerGlow.position.set(-0.15, deckY + 0.35, -0.2);
+          grp.add(base, glass, roof, innerGlow);
+
+          const flowerColors = ['#e8648c', '#f5c747', '#f08354', '#c96dd8'];
+          for (let i = 0; i < 8; i++) {
+            const fx = -0.85 + (i % 4) * 0.45;
+            const fz = 0.58 + Math.floor(i / 4) * 0.35;
+            const bed = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.24), stdMat('#75533e'));
+            bed.position.set(fx, deckY + 0.04, fz);
+            const bloom = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), stdMat(flowerColors[i % 4]));
+            bloom.position.set(fx, deckY + 0.13, fz);
+            grp.add(bed, bloom);
+          }
+          addLamp(grp, 0.85, deckY, 0.45);
+        } else if (id === 'tiaoshui_trail') {
+          // 04 挑水古道桐花林: Hill + Red Torii Gate + Stone Well + White Tung Blossom Trees
+          const hill = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.9, 7), stdMat('#6ea85e'));
+          hill.position.set(-0.2, deckY + 0.45, -0.35);
+          hill.castShadow = true;
+          grp.add(hill);
+
+          // Red Torii Archway
+          const redMat = stdMat('#cf4638');
+          const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.72, 8), redMat);
+          pL.position.set(0.28, deckY + 0.36, 0.65);
+          const pR = pL.clone();
+          pR.position.set(0.74, deckY + 0.36, 0.65);
+          const topBar = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.08, 0.1, 2, 0.02), redMat);
+          topBar.position.set(0.51, deckY + 0.72, 0.65);
+          const subBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.07), redMat);
+          subBar.position.set(0.51, deckY + 0.56, 0.65);
+          grp.add(pL, pR, topBar, subBar);
+
+          // Ancient stone well
+          const well = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.22, 10), stoneMat);
+          well.position.set(-0.75, deckY + 0.11, 0.5);
+          const waterTop = new THREE.Mesh(new THREE.CircleGeometry(0.15, 10), stdMat('#5ca9c7', 0.2));
+          waterTop.rotation.x = -Math.PI / 2;
+          waterTop.position.set(-0.75, deckY + 0.225, 0.5);
+          grp.add(well, waterTop);
+
+          // Tung blossom white-topped trees
+          addTree(grp, -0.55, deckY + 0.35, -0.4, 1.05, '#fcf8f2');
+          addTree(grp, 0.2, deckY + 0.22, -0.55, 0.95, '#fffaf5');
+          addTree(grp, -0.95, deckY, -0.1, 0.9, '#88c474');
+          addLamp(grp, 0.0, deckY, 0.85);
+        } else if (id === 'furong_temple') {
+          // 05 福榕宮（泡麵土地公）: Temple + Giant Cup Noodle Sculpture + Banyan Tree
+          const temple = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.58, 0.75, 2, 0.03), stdMat('#d95a43'));
+          temple.position.set(-0.3, deckY + 0.29, -0.32);
+          temple.castShadow = true;
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(0.84, 0.45, 4), stdMat('#d98829'));
+          roof.rotation.y = Math.PI / 4;
+          roof.position.set(-0.3, deckY + 0.78, -0.32);
+          roof.castShadow = true;
+          grp.add(temple, roof);
+          addLantern(grp, -0.62, deckY + 0.48, 0.1);
+          addLantern(grp, 0.02, deckY + 0.48, 0.1);
+
+          // Giant Cute Cup Noodle Landmark!
+          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.38, 12), stdMat('#fffaf2'));
+          cup.position.set(0.68, deckY + 0.24, 0.25);
+          cup.castShadow = true;
+          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.21, 0.09, 12), stdMat('#db4f3d'));
+          stripe.position.set(0.68, deckY + 0.28, 0.25);
+          const noodleTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 12), stdMat('#f5ce5b'));
+          noodleTop.position.set(0.68, deckY + 0.44, 0.25);
+          grp.add(cup, stripe, noodleTop);
+
+          addTree(grp, -0.95, deckY, 0.42, 1.2, '#4f9154');
+        } else if (id === 'shekou_town') {
+          // 06 芬園鄉公所・社口老街: Civic Hall with tower + Shophouse row
+          const hall = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.65, 0.72, 2, 0.03), stdMat('#f0e4d6'));
+          hall.position.set(-0.22, deckY + 0.32, -0.38);
+          hall.castShadow = true;
+          const tower = new THREE.Mesh(new RoundedBoxGeometry(0.38, 1.05, 0.38, 2, 0.03), stdMat('#d96e47'));
+          tower.position.set(-0.22, deckY + 0.52, -0.38);
+          tower.castShadow = true;
+          const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), matWinWarm);
+          clock.rotation.x = Math.PI / 2;
+          clock.position.set(-0.22, deckY + 0.85, -0.18);
+          const hallWin = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, 0.04), matWinCool);
+          hallWin.position.set(-0.22, deckY + 0.34, -0.01);
+          grp.add(hall, tower, clock, hallWin);
+
+          // Shophouses along old street
+          ['#e3a96d', '#db7d5c', '#c78c62'].forEach((c, idx) => {
+            const sh = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.46, 0.42, 2, 0.02), stdMat(c));
+            sh.position.set(-0.5 + idx * 0.45, deckY + 0.23, 0.45);
+            sh.castShadow = true;
+            const sw = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.03), matWinWarm);
+            sw.position.set(-0.5 + idx * 0.45, deckY + 0.2, 0.67);
+            grp.add(sh, sw);
+          });
+          addLamp(grp, 0.88, deckY, 0.45);
+        } else if (id === 'golden_trumpet') {
+          // 07 黃花風鈴木河堤步道: River dike + golden trumpet blossom promenade
+          const dike = new THREE.Mesh(new RoundedBoxGeometry(2.1, 0.22, 0.6, 2, 0.04), stdMat('#96ad7a'));
+          dike.position.set(0, deckY + 0.11, -0.15);
+          dike.castShadow = true;
+          grp.add(dike);
+
+          const yellowPalette = ['#f5c22c', '#ffd447', '#f0b21a', '#ffdc5e'];
+          for (let i = 0; i < 6; i++) {
+            const tx = -0.9 + (i % 3) * 0.85;
+            const tz = i < 3 ? -0.35 : 0.45;
+            addTree(grp, tx, deckY + (i < 3 ? 0.2 : 0), tz, 0.95 + (i % 2) * 0.15, yellowPalette[i % 4]);
+          }
+          addLamp(grp, -0.45, deckY + 0.22, -0.15);
+          addLamp(grp, 0.45, deckY + 0.22, -0.15);
+        } else if (id === 'wende_school') {
+          // 08 文德國小生態校園: Cozy mountain school + coral pitched roof + eco pond
+          const school = new THREE.Mesh(new RoundedBoxGeometry(1.25, 0.56, 0.55, 2, 0.03), stdMat('#f7efe6'));
+          school.position.set(-0.15, deckY + 0.28, -0.32);
+          school.castShadow = true;
+          const roof = new THREE.Mesh(new RoundedBoxGeometry(1.36, 0.16, 0.66, 2, 0.03), stdMat('#db6a41'));
+          roof.position.set(-0.15, deckY + 0.62, -0.32);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.2, 0.04), matWinWarm);
+          win.position.set(-0.15, deckY + 0.3, -0.03);
+          const pond = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.04, 14), stdMat('#69b8cc', 0.2));
+          pond.position.set(0.65, deckY + 0.02, 0.5);
+          grp.add(school, roof, win, pond);
+          addTree(grp, -0.95, deckY, 0.4, 1.1, '#4f9458');
+          addTree(grp, 0.85, deckY, -0.35, 0.95, '#68ad60');
+        } else if (id === 'lychee_park') {
+          // 09 就是愛荔枝樂園: Giant Ruby-Red Lychee Pavilion + Orchard Trees
+          const pavBase = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.14, 12), stdMat('#f5e5d8'));
+          pavBase.position.set(-0.15, deckY + 0.07, -0.2);
+          const lychee = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), stdMat('#cf3a4a', 0.65));
+          lychee.position.set(-0.15, deckY + 0.58, -0.2);
+          lychee.castShadow = true;
+          const leafTop = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.24, 5), stdMat('#5ca157'));
+          leafTop.position.set(-0.15, deckY + 1.05, -0.2);
+          grp.add(pavBase, lychee, leafTop);
+
+          // Heart arch & orchard trees
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 14, Math.PI), stdMat('#e8687a'));
+          arch.position.set(0.7, deckY + 0.15, 0.55);
+          grp.add(arch);
+          addTree(grp, -0.9, deckY, 0.5, 0.95, '#5ca157');
+          addTree(grp, 0.78, deckY, -0.45, 0.9, '#68ab5f');
+          addLamp(grp, 0.1, deckY, 0.85);
+        } else if (id === 'baozang_temple') {
+          // 10 芬園寶藏寺: Grand 3-hall historic temple with upturned swallowtail roofs & paifang gate
+          const plinth = new THREE.Mesh(new RoundedBoxGeometry(1.85, 0.18, 1.55, 2, 0.03), stoneMat);
+          plinth.position.set(0, deckY + 0.09, -0.08);
+          plinth.castShadow = true;
+
+          const mainHall = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.68, 0.78, 2, 0.03), stdMat('#b84435'));
+          mainHall.position.set(0, deckY + 0.5, -0.35);
+          mainHall.castShadow = true;
+
+          const mainRoof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.52, 4), stdMat('#d97d28'));
+          mainRoof.rotation.y = Math.PI / 4;
+          mainRoof.scale.set(1.22, 1, 0.95);
+          mainRoof.position.set(0, deckY + 1.05, -0.35);
+          mainRoof.castShadow = true;
+
+          const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.09, 0.1), stdMat('#f0b63a'));
+          ridge.position.set(0, deckY + 1.24, -0.35);
+
+          // Front San-chuan hall
+          const frontHall = new THREE.Mesh(new RoundedBoxGeometry(1.32, 0.46, 0.45, 2, 0.02), stdMat('#c94d3b'));
+          frontHall.position.set(0, deckY + 0.38, 0.38);
+          frontHall.castShadow = true;
+          const frontRoof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.36, 4), stdMat('#cc6f29'));
+          frontRoof.rotation.y = Math.PI / 4;
+          frontRoof.scale.set(1.35, 1, 0.62);
+          frontRoof.position.set(0, deckY + 0.76, 0.38);
+
+          const incense = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.22, 10), stdMat('#c29442', 0.4));
+          incense.position.set(0, deckY + 0.28, 0.84);
+
+          grp.add(plinth, mainHall, mainRoof, ridge, frontHall, frontRoof, incense);
+          addLantern(grp, -0.45, deckY + 0.62, 0.62);
+          addLantern(grp, 0.45, deckY + 0.62, 0.62);
+          addLantern(grp, -0.35, deckY + 0.82, 0.06);
+          addLantern(grp, 0.35, deckY + 0.82, 0.06);
+          addTree(grp, -1.12, deckY, -0.5, 0.85, '#4f9154');
+          addTree(grp, 1.12, deckY, -0.5, 0.85, '#4f9154');
+        } else if (id === 'farmers_market') {
+          // 11 芬園鄉農會・米食市集: Granary building + colorful market stalls
+          const barn = new THREE.Mesh(new RoundedBoxGeometry(1.05, 0.72, 0.75, 2, 0.04), stdMat('#f2e3cf'));
+          barn.position.set(-0.25, deckY + 0.36, -0.35);
+          barn.castShadow = true;
+          const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.08, 10, 1, false, 0, Math.PI), stdMat('#d97834'));
+          roof.rotation.z = Math.PI / 2;
+          roof.position.set(-0.25, deckY + 0.7, -0.35);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.2, 0.04), matWinWarm);
+          win.position.set(-0.25, deckY + 0.38, 0.04);
+          grp.add(barn, roof, win);
+
+          // Market canopies
+          ['#db6a41', '#f2b84b', '#5ea864'].forEach((c, idx) => {
+            const sx = -0.6 + idx * 0.62;
+            const tent = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.24, 4), stdMat(c));
+            tent.rotation.y = Math.PI / 4;
+            tent.position.set(sx, deckY + 0.46, 0.55);
+            const table = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.26), stdMat('#c49464'));
+            table.position.set(sx, deckY + 0.11, 0.55);
+            grp.add(tent, table);
+          });
+          addLamp(grp, 0.75, deckY, -0.2);
+        } else if (id === 'maoluo_view') {
+          // 12 貓羅溪九九峰展望堤: Wooden observation deck + scenic telescope + reeds
+          const deck = new THREE.Mesh(new RoundedBoxGeometry(1.35, 0.22, 1.05, 2, 0.03), stdMat('#a6754c'));
+          deck.position.set(-0.1, deckY + 0.24, 0);
+          deck.castShadow = true;
+          const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.35, 0.08), stdMat('#7a5335'));
+          post1.position.set(0.45, deckY + 0.52, -0.35);
+          const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.28, 8), stdMat('#3c4654', 0.4));
+          scope.rotation.z = -Math.PI / 2.3;
+          scope.position.set(0.5, deckY + 0.72, 0.1);
+          const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.35, 6), stdMat('#3c4654'));
+          stand.position.set(0.46, deckY + 0.52, 0.1);
+          grp.add(deck, post1, scope, stand);
+          addTree(grp, -0.88, deckY, -0.45, 1.0, '#62a35c');
+          addTree(grp, -0.75, deckY, 0.62, 0.85, '#76b569');
+          addLamp(grp, 0.45, deckY + 0.35, -0.35);
+        } else if (id === 'pineapple_hills') {
+          // 13 八卦山紅土鳳梨園: Red-earth terraced hill + golden pineapples
+          const redHill = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.35, 0.48, 7), stdMat('#b55d42'));
+          redHill.position.set(-0.1, deckY + 0.24, -0.15);
+          redHill.castShadow = true;
+          grp.add(redHill);
+
+          for (let i = 0; i < 9; i++) {
+            const px = -0.68 + (i % 3) * 0.58;
+            const pz = -0.58 + Math.floor(i / 3) * 0.52;
+            const py = deckY + (Math.floor(i / 3) < 2 ? 0.52 : 0.18);
+            const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), stdMat('#e8a32c'));
+            fruit.scale.set(0.9, 1.25, 0.9);
+            fruit.position.set(px, py, pz);
+            const crown = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 5), stdMat('#4d964b'));
+            crown.position.set(px, py + 0.16, pz);
+            grp.add(fruit, crown);
+          }
+          addLamp(grp, 0.92, deckY, 0.55);
+        } else if (id === 'baozang_trail') {
+          // 14 寶藏寺後山健行步道: Forest ridge + Summit Pavilion (涼亭)
+          const ridge = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.88, 6), stdMat('#609c56'));
+          ridge.position.set(-0.1, deckY + 0.44, -0.2);
+          ridge.castShadow = true;
+          grp.add(ridge);
+
+          const pav = new THREE.Group();
+          pav.position.set(-0.1, deckY + 0.82, -0.2);
+          const pBase = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 0.08, 6), stdMat('#9c704c'));
+          const pRoof = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.34, 6), stdMat('#c9583e'));
+          pRoof.position.y = 0.45;
+          for (let c = 0; c < 4; c++) {
+            const ang = (c * Math.PI) / 2;
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 6), stdMat('#8a5238'));
+            col.position.set(Math.cos(ang) * 0.24, 0.18, Math.sin(ang) * 0.24);
+            pav.add(col);
+          }
+          pav.add(pBase, pRoof);
+          grp.add(pav);
+          addLantern(grp, -0.1, deckY + 1.02, -0.2);
+          addTree(grp, -0.95, deckY, 0.45, 0.95, pineMat.color);
+          addTree(grp, 0.85, deckY, 0.35, 1.05, '#5ca157');
+          addTree(grp, 0.65, deckY + 0.15, -0.75, 0.85, '#4c8c4f');
+        } else if (id === 'fenyuan_school') {
+          // 15 芬園國中・運動綠園: Teaching wing + Oval Red Running Track
+          const wing = new THREE.Mesh(new RoundedBoxGeometry(1.45, 0.58, 0.46, 2, 0.03), stdMat('#f2eae0'));
+          wing.position.set(0, deckY + 0.29, -0.58);
+          wing.castShadow = true;
+          const wRoof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.1, 0.52), stdMat('#567396'));
+          wRoof.position.set(0, deckY + 0.62, -0.58);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 0.04), matWinCool);
+          win.position.set(0, deckY + 0.31, -0.34);
+
+          const track = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.12, 8, 24), stdMat('#cf5e44'));
+          track.rotation.x = Math.PI / 2;
+          track.scale.set(1.25, 0.78, 1);
+          track.position.set(0, deckY + 0.03, 0.42);
+          const field = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.04, 18), stdMat('#6ab55e'));
+          field.scale.set(1.2, 1, 0.72);
+          field.position.set(0, deckY + 0.02, 0.42);
+          grp.add(wing, wRoof, win, track, field);
+          addTree(grp, -1.05, deckY, -0.1, 0.9, '#5ca157');
+          addLamp(grp, 0.95, deckY, 0.1);
+        } else if (id === 'qielao_plaza') {
+          // 16 茄荖社區・同安寮廣場: Traditional Sanheyuan + Festive Arch + Golden Rice Fields
+          const sanMain = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.42, 0.38, 2, 0.02), stdMat('#c4543e'));
+          sanMain.position.set(-0.22, deckY + 0.21, -0.55);
+          sanMain.castShadow = true;
+          const sanRoof = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.26, 4), stdMat('#784234'));
+          sanRoof.rotation.y = Math.PI / 4;
+          sanRoof.scale.set(1.3, 1, 0.65);
+          sanRoof.position.set(-0.22, deckY + 0.52, -0.55);
+          const wingL = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.34, 0.68, 2, 0.02), stdMat('#c4543e'));
+          wingL.position.set(-0.68, deckY + 0.17, -0.1);
+          const wingR = wingL.clone();
+          wingR.position.set(0.24, deckY + 0.17, -0.1);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.03), matWinWarm);
+          win.position.set(-0.22, deckY + 0.2, -0.35);
+          grp.add(sanMain, sanRoof, wingL, wingR, win);
+
+          // Golden rice plots
+          for (let i = 0; i < 2; i++) {
+            const rice = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.09, 0.55), stdMat('#e8c148'));
+            rice.position.set(0.76, deckY + 0.045, -0.25 + i * 0.68);
+            grp.add(rice);
+          }
+          addLantern(grp, -0.22, deckY + 0.45, 0.45);
+          addLantern(grp, 0.15, deckY + 0.45, 0.45);
+          addTree(grp, -0.95, deckY, 0.68, 0.85, '#68ab5f');
+        }
+      }
+
+      // Build all 16 Hexagonal Floating Islands
+      const hexGeo = new THREE.CylinderGeometry(HEX_R, HEX_R * 0.96, 0.42, 6);
+      const hexRimGeo = new THREE.CylinderGeometry(HEX_R * 0.94, HEX_R * 0.94, 0.08, 6);
+
+      ISLANDS.forEach((isl) => {
+        const worldPos = axialToWorld(isl.q, isl.r);
+        islandPositions.set(isl.id, worldPos);
+
+        const group = new THREE.Group();
+        group.name = `Island_${isl.id}`;
+        group.position.copy(worldPos);
+        group.userData.islandId = isl.id;
+
+        const base = new THREE.Mesh(hexGeo, rockSideMat);
+        base.position.y = 0.05;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        base.userData.islandId = isl.id;
+
+        const rim = new THREE.Mesh(hexRimGeo, rockRimMat);
+        rim.position.y = 0.26;
+        rim.receiveShadow = true;
+        rim.userData.islandId = isl.id;
+
+        const deck = new THREE.Mesh(
+          new THREE.CylinderGeometry(HEX_R * 0.89, HEX_R * 0.89, 0.04, 6),
+          stdMat(isl.deckColor, 0.85)
+        );
+        deck.position.y = 0.295;
+        deck.receiveShadow = true;
+        deck.userData.islandId = isl.id;
+
+        group.add(base, rim, deck);
+
+        // Build procedural landmark for this Fenyuan island
+        buildLandmark(isl, group);
+
+        // Bind islandId to every mesh inside group for clean raycasting
+        group.traverse((child) => {
+          if (child.isMesh) {
+            child.userData.islandId = isl.id;
+            hitMeshes.push(child);
+          }
+        });
+
+        // Compute dynamic label height from bounding box
+        const box = new THREE.Box3().setFromObject(group);
+        const labelY = Math.max(1.58, box.max.y + 0.38);
+
+        const labelBtn = document.createElement('button');
+        labelBtn.type = 'button';
+        labelBtn.className = 'island-label';
+        labelBtn.dataset.islandId = isl.id;
+        labelBtn.innerHTML = `<span class="island-label-num">${isl.num}</span><span>${isl.name}</span>`;
+        const labelObj = new CSS2DObject(labelBtn);
+        labelObj.position.set(0, labelY, 0);
+        group.add(labelObj);
+
+        islandLabelObjects.set(isl.id, { obj: labelObj, el: labelBtn });
+        islandGroups.set(isl.id, group);
+        scene.add(group);
+      });
+
+      // Build Bridges between adjacent hex neighbors (dist === 1)
+      const bridgeDeckMat = stdMat('#d4b494', 0.8);
+      const bridgeRailMat = stdMat('#8a6549', 0.85);
+      for (let i = 0; i < ISLANDS.length; i++) {
+        for (let j = i + 1; j < ISLANDS.length; j++) {
+          const a = ISLANDS[i];
+          const b = ISLANDS[j];
+          const dq = a.q - b.q;
+          const dr = a.r - b.r;
+          const dist = (Math.abs(dq) + Math.abs(dq + dr) + Math.abs(dr)) / 2;
+          if (dist === 1) {
+            adjacency.get(a.id).push(b.id);
+            adjacency.get(b.id).push(a.id);
+
+            const posA = islandPositions.get(a.id);
+            const posB = islandPositions.get(b.id);
+            const mid = posA.clone().add(posB).multiplyScalar(0.5);
+            const dir = posB.clone().sub(posA);
+            const len = dir.length() - HEX_R * 1.48;
+            const bridge = new THREE.Group();
+            bridge.position.set(mid.x, 0.25, mid.z);
+            bridge.rotation.y = Math.atan2(dir.x, dir.z);
+
+            const plank = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, Math.max(0.5, len)), bridgeDeckMat);
+            plank.receiveShadow = true;
+            const railL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, Math.max(0.5, len)), bridgeRailMat);
+            railL.position.set(-0.17, 0.08, 0);
+            const railR = railL.clone();
+            railR.position.set(0.17, 0.08, 0);
+            bridge.add(plank, railL, railR);
+            scene.add(bridge);
+          }
+        }
+      }
+
+      // Elevated Provincial Highway 14 (彰南路景觀高架橋) curving across eastern Fenyuan spine
+      const highwayPoints = [
+        new THREE.Vector3(-4.5, 1.38, -9.8),
+        new THREE.Vector3(1.2, 1.46, -6.2),
+        new THREE.Vector3(3.4, 1.46, -2.0),
+        new THREE.Vector3(2.8, 1.46, 2.5),
+        new THREE.Vector3(4.5, 1.38, 6.2)
+      ];
+      const highwayCurve = new THREE.CatmullRomCurve3(highwayPoints);
+      const roadGeo = new THREE.TubeGeometry(highwayCurve, 64, 0.14, 6, false);
+      const roadMat = stdMat('#69666b', 0.85, false);
+      const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+      scene.add(roadMesh);
+
+      // Highway support pillars
+      const pillarMat = stdMat('#b5aa9e', 0.85);
+      for (let t = 0.08; t <= 0.92; t += 0.14) {
+        const pt = highwayCurve.getPoint(t);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, pt.y, 8), pillarMat);
+        pillar.position.set(pt.x, pt.y * 0.5, pt.z);
+        scene.add(pillar);
+      }
+
+      // Mini colorful cars cruising along Provincial Highway 14 (castShadow = false)
+      const cars = [];
+      const carColors = ['#db6a41', '#fcea8b', '#4888b8', '#fff8f4'];
+      for (let i = 0; i < 4; i++) {
+        const car = new THREE.Group();
+        const body = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.1, 0.32, 2, 0.03), stdMat(carColors[i]));
+        const cabin = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.08, 0.18, 2, 0.02), stdMat('#fffaf2'));
+        cabin.position.y = 0.07;
+        car.add(body, cabin);
+        scene.add(car);
+        cars.push({ mesh: car, offset: i * 0.25, speed: 0.055 + (i % 2) * 0.015 });
+      }
+
+      function setLabelsVisible(visible) {
+        for (const { obj } of islandLabelObjects.values()) {
+          obj.visible = visible;
+        }
+      }
+
+      function highlightIsland(selectedId) {
+        for (const [id, { el }] of islandLabelObjects.entries()) {
+          el.classList.toggle('active', id === selectedId);
+          el.classList.remove('dimmed');
+        }
+      }
+
+      function highlightFlowIslands(islandIds) {
+        const set = new Set(islandIds);
+        for (const [id, { el }] of islandLabelObjects.entries()) {
+          el.classList.toggle('active', set.has(id));
+          el.classList.toggle('dimmed', !set.has(id));
+        }
+      }
+
+      function update(simElapsed) {
+        for (const c of cars) {
+          const rawU = (simElapsed * c.speed + c.offset) % 1;
+          const u = rawU < 0 ? rawU + 1 : rawU;
+          const pt = highwayCurve.getPointAt(u);
+          const nextPt = highwayCurve.getPointAt((u + 0.01) % 1);
+          c.mesh.position.set(pt.x, pt.y + 0.16, pt.z);
+          c.mesh.lookAt(nextPt.x, nextPt.y + 0.16, nextPt.z);
+        }
+        for (const prop of animatedProps) {
+          prop.update(simElapsed);
+        }
+      }
+
+      return {
+        islandGroups,
+        islandPositions,
+        islandLabelObjects,
+        hitMeshes,
+        adjacency,
+        setLabelsVisible,
+        highlightIsland,
+        highlightFlowIslands,
+        update
+      };
+    }
+
+    // =========================================================================
+    // 6. SIMULATION: Shortest-Path Flow Tubes, Chibi Travelers & City Log
+    // =========================================================================
+    function findShortestPath(adjacency, startId, endId) {
+      const queue = [[startId]];
+      const visited = new Set([startId]);
+      while (queue.length > 0) {
+        const path = queue.shift();
+        const last = path[path.length - 1];
+        if (last === endId) return path;
+        for (const next of adjacency.get(last) || []) {
+          if (!visited.has(next)) {
+            visited.add(next);
+            queue.push([...path, next]);
+          }
+        }
+      }
+      return [startId, endId];
+    }
+
+    const TRAVELER_STYLES = [
+      { hatType: 'beret', shirtColor: '#db6a41', hatColor: '#fcea8b', pantsColor: '#3a4659', hairColor: '#3f2e26' },
+      { hatType: 'sailor', shirtColor: '#3a9ea5', hatColor: '#48b2b8', pantsColor: '#2f4554', hairColor: '#473329' },
+      { hatType: 'cap', shirtColor: '#e07a38', hatColor: '#2b3d54', pantsColor: '#3f4959', hairColor: '#2d2320' },
+      { hatType: 'sunhat', shirtColor: '#d99a2b', hatColor: '#f3d89b', pantsColor: '#4a4340', hairColor: '#422f27' },
+      { hatType: 'sprout', shirtColor: '#569a5c', hatColor: '#83c26d', pantsColor: '#5c4d3c', hairColor: '#4a352c' },
+      { hatType: 'baseball', shirtColor: '#9b6bc9', hatColor: '#fcea8b', pantsColor: '#373b4a', hairColor: '#322520' },
+      { hatType: 'glasses', shirtColor: '#c95c65', hatColor: '#f5ede2', pantsColor: '#3c3947', hairColor: '#362721' }
+    ];
+
+    function createSimulation(scene, world, onLogEntry) {
+      const flowGroup = new THREE.Group();
+      const travelerGroup = new THREE.Group();
+      scene.add(flowGroup, travelerGroup);
+
+      const flowVisuals = new Map();
+      const travelers = [];
+
+      // Create 3D elevated spline arcs and path walkers for each flow
+      FLOWS.forEach((flow, idx) => {
+        const pathIds = findShortestPath(world.adjacency, flow.from, flow.to);
+        const pts = pathIds.map((id, pIdx) => {
+          const base = world.islandPositions.get(id).clone();
+          base.y = pIdx === 0 || pIdx === pathIds.length - 1 ? 0.45 : 0.72;
+          return base;
+        });
+        if (pts.length === 2) {
+          const mid = pts[0].clone().add(pts[1]).multiplyScalar(0.5);
+          mid.y = 1.15;
+          pts.splice(1, 0, mid);
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.045, 6, false);
+        const tubeMat = new THREE.MeshStandardMaterial({
+          color: flow.color,
+          emissive: new THREE.Color(flow.color),
+          emissiveIntensity: 0.35,
+          roughness: 0.35,
+          transparent: true,
+          opacity: 0.68
+        });
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        flowGroup.add(tube);
+        flowVisuals.set(flow.id, { tube, mat: tubeMat, flow, pathIds, curve });
+
+        // Bridge walking path for cute chibi traveler
+        const walkPts = pathIds.map(id => {
+          const p = world.islandPositions.get(id).clone();
+          p.y = 0.31;
+          return p;
+        });
+        const walkCurve = new THREE.CatmullRomCurve3(walkPts);
+        const style = TRAVELER_STYLES[idx % TRAVELER_STYLES.length];
+        const char = createCartoonCharacter({
+          ...style,
+          cargoColor: flow.color,
+          scale: 0.72
+        });
+        travelerGroup.add(char.group);
+        travelers.push({
+          flow,
+          char,
+          curve: walkCurve,
+          progress: (idx * 0.13) % 1,
+          speed: 0.065 + (idx % 3) * 0.015,
+          phase: idx * 1.1,
+          lastMilestone: -1
+        });
+      });
+
+      // Add friendly idle village greeters on key islands
+      const idleSpecs = [
+        { islandId: 'baozang_temple', offset: [0.62, 0.30, 0.96], hatType: 'beret', shirtColor: '#db6a41', hatColor: '#fcea8b' },
+        { islandId: 'furong_temple', offset: [0.42, 0.30, 0.92], hatType: 'cap', shirtColor: '#e07a38', hatColor: '#2b3d54' },
+        { islandId: 'fengkeng', offset: [-0.35, 0.30, 0.95], hatType: 'sunhat', shirtColor: '#d99a2b', hatColor: '#f3d89b' },
+        { islandId: 'tiaoshui_trail', offset: [0.05, 0.30, 0.95], hatType: 'sprout', shirtColor: '#569a5c', hatColor: '#83c26d' },
+        { islandId: 'lychee_park', offset: [-0.38, 0.30, 0.96], hatType: 'beret', shirtColor: '#cf4c56', hatColor: '#fff5e4' },
+        { islandId: 'maoluo_view', offset: [0.15, 0.54, 0.25], hatType: 'sailor', shirtColor: '#3f84bd', hatColor: '#3f84bd' }
+      ];
+      const idleWalkers = idleSpecs.map((spec, idx) => {
+        const base = world.islandPositions.get(spec.islandId);
+        const char = createCartoonCharacter({ ...spec, scale: 0.68 });
+        char.group.position.set(base.x + spec.offset[0], spec.offset[1], base.z + spec.offset[2]);
+        travelerGroup.add(char.group);
+        return { char, phase: idx * 1.4 };
+      });
+
+      let activeFlowId = null;
+
+      function setActiveFlow(flowId) {
+        activeFlowId = flowId;
+        for (const [id, vis] of flowVisuals.entries()) {
+          if (!flowId) {
+            vis.mat.opacity = 0.68;
+            vis.mat.emissiveIntensity = 0.35;
+          } else if (id === flowId) {
+            vis.mat.opacity = 0.98;
+            vis.mat.emissiveIntensity = 0.85;
+          } else {
+            vis.mat.opacity = 0.14;
+            vis.mat.emissiveIntensity = 0.1;
+          }
+        }
+      }
+
+      function setFlowsVisible(v) {
+        flowGroup.visible = v;
+      }
+
+      function setTravelersVisible(v) {
+        travelerGroup.visible = v;
+      }
+
+      function update(simDt, simElapsed) {
+        for (const tr of travelers) {
+          const rawProg = (tr.progress + simDt * tr.speed) % 1;
+          tr.progress = rawProg < 0 ? rawProg + 1 : rawProg;
+          const pt = tr.curve.getPointAt(tr.progress);
+          const nextPt = tr.curve.getPointAt((tr.progress + 0.01) % 1);
+          tr.char.group.position.copy(pt);
+          tr.char.group.lookAt(nextPt.x, pt.y, nextPt.z);
+          tr.char.animate(simElapsed, tr.phase, true);
+
+          // Emit occasional City Log updates on arrival/departure
+          const milestone = tr.progress < 0.08 ? 0 : tr.progress > 0.92 ? 1 : -1;
+          if (milestone !== -1 && milestone !== tr.lastMilestone) {
+            tr.lastMilestone = milestone;
+            if (milestone === 1 && Math.random() < 0.42 && onLogEntry) {
+              const fromName = ISLAND_MAP.get(tr.flow.from)?.name || tr.flow.from;
+              const toName = ISLAND_MAP.get(tr.flow.to)?.name || tr.flow.to;
+              onLogEntry({
+                badge: tr.flow.id,
+                text: `旅人沿「${tr.flow.title}」由 ${fromName} 漫步抵達 ${toName}`
+              });
+            }
+          }
+        }
+        for (const iw of idleWalkers) {
+          iw.char.animate(simElapsed, iw.phase, false);
+        }
+      }
+
+      return { setActiveFlow, setFlowsVisible, setTravelersVisible, update };
+    }
+
+    // =========================================================================
+    // 7. APP ORCHESTRATION, CAMERA CHOREOGRAPHY & UI BINDINGS
+    // =========================================================================
+    const canvas = document.getElementById('webgl-canvas');
+    const labelsContainer = document.getElementById('labels');
+    const stageEl = document.getElementById('stage');
+    const loadingOverlay = document.getElementById('loading-overlay');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(stageEl.clientWidth, stageEl.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const labelRenderer = new CSS2DRenderer({ element: labelsContainer });
+    labelRenderer.setSize(stageEl.clientWidth, stageEl.clientHeight);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, stageEl.clientWidth / stageEl.clientHeight, 0.1, 260);
+    const OVERVIEW_POS = new THREE.Vector3(0, 15.5, 20.5);
+    const OVERVIEW_TARGET = new THREE.Vector3(0, 0.4, -0.5);
+    const AERIAL_POS = new THREE.Vector3(0, 27.0, 5.2);
+    const AERIAL_TARGET = new THREE.Vector3(0, 0, -0.5);
+
+    camera.position.copy(OVERVIEW_POS);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.minDistance = 4.5;
+    controls.maxDistance = 42;
+    controls.target.copy(OVERVIEW_TARGET);
+    controls.update();
+
+    const env = createEnvironment(scene, renderer);
+    const world = createWorld(scene, env);
+    const audio = createAudioController();
+
+    const logList = document.getElementById('log-list');
+    function pushLogEntry({ badge, text }) {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      const li = document.createElement('li');
+      li.className = 'log-entry';
+      li.innerHTML = `<span class="log-time">${hh}:${mm}:${ss}</span><span class="log-badge">${badge}</span><span>${text}</span>`;
+      logList.prepend(li);
+      while (logList.children.length > 36) {
+        logList.removeChild(logList.lastChild);
+      }
+    }
+
+    const sim = createSimulation(scene, world, pushLogEntry);
+    pushLogEntry({ badge: 'SYS', text: '彰化芬園鄉 16 座 3D 六角浮島與 14 條慢旅動線載入完成' });
+
+    // Camera Fly-to Interpolation
+    let flyState = null;
+    function flyTo(pos, target) {
+      flyState = {
+        startPos: camera.position.clone(),
+        endPos: pos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: target.clone(),
+        progress: 0
+      };
+    }
+    controls.addEventListener('start', () => {
+      flyState = null;
+    });
+
+    // State & UI Refs
+    let activeTab = 'islands';
+    let activeCat = 'all';
+    let searchQuery = '';
+    let selectedIslandId = null;
+    let selectedFlowId = null;
+    let isPaused = false;
+    let isAerial = false;
+
+    const sidebarList = document.getElementById('sidebar-list');
+    const detailCard = document.getElementById('detail-card');
+    const cityLog = document.getElementById('city-log');
+    const voiceBtn = document.getElementById('btn-speak-now');
+    const voiceStatus = document.getElementById('voice-status-text');
+
+    function updateVoiceUi(state) {
+      if (state === 'playing') {
+        voiceBtn.textContent = '⏹ 停止語音導覽';
+        voiceBtn.classList.add('playing');
+        voiceStatus.textContent = '正在朗讀地標介紹…';
+      } else if (state === 'unsupported') {
+        voiceBtn.textContent = '🔊 播放語音導覽';
+        voiceBtn.classList.remove('playing');
+        voiceStatus.textContent = '瀏覽器不支援語音合成';
+      } else {
+        voiceBtn.textContent = '🔊 播放語音導覽';
+        voiceBtn.classList.remove('playing');
+        voiceStatus.textContent = '點擊播放中文語音導覽';
+      }
+    }
+
+    function openIslandDetail(islandId) {
+      const isl = ISLAND_MAP.get(islandId);
+      if (!isl) return;
+      selectedIslandId = islandId;
+      selectedFlowId = null;
+      isAerial = false;
+      document.getElementById('btn-aerial').classList.remove('active');
+
+      world.highlightIsland(islandId);
+      sim.setActiveFlow(null);
+
+      const pos = world.islandPositions.get(islandId);
+      flyTo(new THREE.Vector3(pos.x + 3.6, 5.2, pos.z + 5.6), new THREE.Vector3(pos.x, 0.55, pos.z));
+
+      document.getElementById('detail-eyebrow').textContent = `${isl.category} · ${isl.num}`;
+      document.getElementById('detail-title').textContent = isl.name;
+      document.getElementById('detail-subtitle').textContent = `${isl.subtitle}｜${isl.district}`;
+      document.getElementById('detail-summary').textContent = isl.summary;
+      document.getElementById('detail-transit').textContent = `🚗 交通指引：${isl.transit}`;
+
+      const itemsEl = document.getElementById('detail-items');
+      itemsEl.innerHTML = isl.items.map(it => `
+        <li class="detail-item">
+          <div class="detail-item-head">
+            <span>${it.title}</span>
+            <span class="detail-item-tag">${it.tag}</span>
+          </div>
+          <div class="detail-item-desc">${it.desc}</div>
+        </li>
+      `).join('');
+
+      const relatedFlows = FLOWS.filter(f => f.from === islandId || f.to === islandId);
+      const chipsEl = document.getElementById('detail-chips');
+      const linksSec = document.getElementById('detail-links-section');
+      if (relatedFlows.length > 0) {
+        linksSec.style.display = 'block';
+        chipsEl.innerHTML = relatedFlows.map(f => `
+          <button type="button" class="flow-chip" data-flow-id="${f.id}">
+            <span class="chip-dot" style="background:${f.color}"></span>
+            <span>${f.id} ${f.title}</span>
+          </button>
+        `).join('');
+      } else {
+        linksSec.style.display = 'none';
+      }
+
+      detailCard.classList.remove('hidden');
+      detailCard.removeAttribute('inert');
+      renderSidebar();
+
+      if (audio.isVoiceEnabled()) {
+        const script = `${isl.name}，${isl.subtitle}。${isl.summary}`;
+        audio.speak(isl.id, script, updateVoiceUi);
+      } else {
+        updateVoiceUi('idle');
+      }
+    }
+
+    function openFlowDetail(flowId) {
+      const flow = FLOW_MAP.get(flowId);
+      if (!flow) return;
+      selectedFlowId = flowId;
+      selectedIslandId = null;
+
+      const fromIsl = ISLAND_MAP.get(flow.from);
+      const toIsl = ISLAND_MAP.get(flow.to);
+      world.highlightFlowIslands([flow.from, flow.to]);
+      sim.setActiveFlow(flowId);
+
+      const posA = world.islandPositions.get(flow.from);
+      const posB = world.islandPositions.get(flow.to);
+      const mid = posA.clone().add(posB).multiplyScalar(0.5);
+      const dist = posA.distanceTo(posB);
+      flyTo(new THREE.Vector3(mid.x, Math.max(9.5, dist * 0.95), mid.z + Math.max(10, dist * 0.85)), new THREE.Vector3(mid.x, 0.35, mid.z));
+
+      document.getElementById('detail-eyebrow').textContent = `慢旅動線 · ${flow.id}`;
+      document.getElementById('detail-title').textContent = flow.title;
+      document.getElementById('detail-subtitle').textContent = `${fromIsl.name} ➔ ${toIsl.name}`;
+      document.getElementById('detail-summary').textContent = flow.desc;
+      document.getElementById('detail-transit').textContent = `✨ 動線主題：${flow.resource}`;
+      document.getElementById('detail-items').innerHTML = [fromIsl, toIsl].map(isl => `
+        <li class="detail-item">
+          <div class="detail-item-head">
+            <span>${isl.num} ${isl.name}</span>
+            <span class="detail-item-tag">${isl.category}</span>
+          </div>
+          <div class="detail-item-desc">${isl.subtitle}｜${isl.district}</div>
+        </li>
+      `).join('');
+
+      const linksSec = document.getElementById('detail-links-section');
+      linksSec.style.display = 'block';
+      document.getElementById('detail-chips').innerHTML = [fromIsl, toIsl].map(isl => `
+        <button type="button" class="flow-chip" data-island-id="${isl.id}">
+          <span class="chip-dot" style="background:${isl.accentColor}"></span>
+          <span>前往 ${isl.name}</span>
+        </button>
+      `).join('');
+
+      detailCard.classList.remove('hidden');
+      detailCard.removeAttribute('inert');
+      renderSidebar();
+
+      if (audio.isVoiceEnabled()) {
+        audio.speak(flow.id, `${flow.title}，由${fromIsl.name}前往${toIsl.name}。${flow.desc}`, updateVoiceUi);
+      }
+    }
+
+    function resetOverview() {
+      selectedIslandId = null;
+      selectedFlowId = null;
+      isAerial = false;
+      document.getElementById('btn-aerial').classList.remove('active');
+      detailCard.classList.add('hidden');
+      detailCard.setAttribute('inert', '');
+      world.highlightIsland(null);
+      sim.setActiveFlow(null);
+      audio.stopSpeech();
+      flyTo(OVERVIEW_POS, OVERVIEW_TARGET);
+      renderSidebar();
+    }
+
+    function renderSidebar() {
+      const q = searchQuery.trim().toLowerCase();
+      if (activeTab === 'islands') {
+        const filtered = ISLANDS.filter(isl => {
+          const matchCat = activeCat === 'all' || isl.category === activeCat;
+          const matchText = !q || [isl.name, isl.subtitle, isl.district, isl.category, isl.summary]
+            .some(s => s.toLowerCase().includes(q));
+          return matchCat && matchText;
+        });
+        document.getElementById('count-islands').textContent = filtered.length;
+        if (filtered.length === 0) {
+          sidebarList.innerHTML = `<div class="empty-state">找不到符合「${searchQuery}」的芬園地標</div>`;
+          return;
+        }
+        sidebarList.innerHTML = filtered.map(isl => `
+          <button type="button" class="list-row ${selectedIslandId === isl.id ? 'active' : ''}" data-island-id="${isl.id}">
+            <div class="row-main">
+              <span class="row-num">${isl.num}</span>
+              <div>
+                <div class="row-title">${isl.name}</div>
+                <div class="row-sub">${isl.subtitle}</div>
+              </div>
+            </div>
+            <span class="row-meta">${isl.category}</span>
+          </button>
+        `).join('');
+      } else {
+        const filtered = FLOWS.filter(f => {
+          if (!q) return true;
+          const fromName = ISLAND_MAP.get(f.from)?.name || '';
+          const toName = ISLAND_MAP.get(f.to)?.name || '';
+          return [f.id, f.title, f.resource, f.desc, fromName, toName].some(s => s.toLowerCase().includes(q));
+        });
+        document.getElementById('count-flows').textContent = filtered.length;
+        if (filtered.length === 0) {
+          sidebarList.innerHTML = `<div class="empty-state">找不到符合「${searchQuery}」的慢旅動線</div>`;
+          return;
+        }
+        sidebarList.innerHTML = filtered.map(f => {
+          const fromName = ISLAND_MAP.get(f.from)?.name || '';
+          const toName = ISLAND_MAP.get(f.to)?.name || '';
+          return `
+            <button type="button" class="list-row ${selectedFlowId === f.id ? 'active' : ''}" data-flow-id="${f.id}">
+              <div class="row-main">
+                <span class="row-num" style="color:${f.color}">${f.id}</span>
+                <div>
+                  <div class="row-title">${f.title}</div>
+                  <div class="row-sub">${fromName} ➔ ${toName}</div>
+                </div>
+              </div>
+              <span class="row-meta">${f.resource}</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    // Event Listeners
+    sidebarList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.list-row');
+      if (!btn) return;
+      if (btn.dataset.islandId) openIslandDetail(btn.dataset.islandId);
+      if (btn.dataset.flowId) openFlowDetail(btn.dataset.flowId);
+    });
+
+    document.getElementById('detail-chips').addEventListener('click', (e) => {
+      const chip = e.target.closest('.flow-chip');
+      if (!chip) return;
+      if (chip.dataset.flowId) openFlowDetail(chip.dataset.flowId);
+      if (chip.dataset.islandId) openIslandDetail(chip.dataset.islandId);
+    });
+
+    labelsContainer.addEventListener('click', (e) => {
+      const pill = e.target.closest('.island-label');
+      if (pill && pill.dataset.islandId) {
+        openIslandDetail(pill.dataset.islandId);
+      }
+    });
+
+    document.querySelectorAll('.cat-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeCat = btn.dataset.cat;
+        if (activeTab !== 'islands') {
+          activeTab = 'islands';
+          document.querySelectorAll('.tab-btn').forEach(t => t.classList.toggle('active', t.dataset.tab === 'islands'));
+        }
+        renderSidebar();
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        activeTab = btn.dataset.tab;
+        renderSidebar();
+      });
+    });
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderSidebar();
+    });
+
+    document.querySelectorAll('[data-time]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.time;
+        document.querySelectorAll('[data-time]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.body.dataset.theme = key === 'night' ? 'night' : 'day';
+        env.setTimePreset(key);
+      });
+    });
+
+    const btnLabels = document.getElementById('btn-labels');
+    btnLabels.addEventListener('click', () => {
+      const on = btnLabels.classList.toggle('active');
+      world.setLabelsVisible(on);
+    });
+
+    const btnCouriers = document.getElementById('btn-couriers');
+    btnCouriers.addEventListener('click', () => {
+      const on = btnCouriers.classList.toggle('active');
+      sim.setTravelersVisible(on);
+    });
+
+    const btnFlows = document.getElementById('btn-flows');
+    btnFlows.addEventListener('click', () => {
+      const on = btnFlows.classList.toggle('active');
+      sim.setFlowsVisible(on);
+    });
+
+    const btnPause = document.getElementById('btn-pause');
+    btnPause.addEventListener('click', () => {
+      isPaused = btnPause.classList.toggle('active');
+      btnPause.innerHTML = isPaused ? '<span class="icon">▶</span><span>繼續</span>' : '<span class="icon">⏸</span><span>暫停</span>';
+    });
+
+    const btnAerial = document.getElementById('btn-aerial');
+    btnAerial.addEventListener('click', () => {
+      isAerial = btnAerial.classList.toggle('active');
+      if (isAerial) {
+        flyTo(AERIAL_POS, AERIAL_TARGET);
+      } else {
+        flyTo(OVERVIEW_POS, OVERVIEW_TARGET);
+      }
+    });
+
+    const btnLog = document.getElementById('btn-log');
+    btnLog.addEventListener('click', () => {
+      const on = btnLog.classList.toggle('active');
+      cityLog.classList.toggle('hidden', !on);
+      if (on) cityLog.removeAttribute('inert');
+      else cityLog.setAttribute('inert', '');
+    });
+    document.getElementById('btn-close-log').addEventListener('click', () => {
+      btnLog.classList.remove('active');
+      cityLog.classList.add('hidden');
+      cityLog.setAttribute('inert', '');
+    });
+
+    const btnBgm = document.getElementById('btn-bgm');
+    btnBgm.addEventListener('click', () => {
+      const on = audio.toggleBgm();
+      btnBgm.classList.toggle('active', on);
+    });
+
+    const btnVoice = document.getElementById('btn-voice');
+    btnVoice.addEventListener('click', () => {
+      const on = btnVoice.classList.toggle('active');
+      audio.setVoiceEnabled(on);
+      updateVoiceUi('idle');
+    });
+
+    voiceBtn.addEventListener('click', () => {
+      if (audio.getSpeechState() === 'playing') {
+        audio.stopSpeech();
+      } else if (selectedIslandId) {
+        const isl = ISLAND_MAP.get(selectedIslandId);
+        audio.speak(isl.id, `${isl.name}，${isl.subtitle}。${isl.summary}`, updateVoiceUi);
+      } else if (selectedFlowId) {
+        const flow = FLOW_MAP.get(selectedFlowId);
+        const fromName = ISLAND_MAP.get(flow.from)?.name || '';
+        const toName = ISLAND_MAP.get(flow.to)?.name || '';
+        audio.speak(flow.id, `${flow.title}，由${fromName}前往${toName}。${flow.desc}`, updateVoiceUi);
+      }
+    });
+
+    document.getElementById('btn-close-detail').addEventListener('click', resetOverview);
+    document.getElementById('btn-overview').addEventListener('click', resetOverview);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') resetOverview();
+    });
+
+    // Raycasting on Canvas click (ignoring drags)
+    const raycaster = new THREE.Raycaster();
+    const pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      pointerDownPos.x = e.clientX;
+      pointerDownPos.y = e.clientY;
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(world.hitMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.islandId) {
+        openIslandDetail(hits[0].object.userData.islandId);
+      }
+    });
+
+    // Resize Handler
+    function onResize() {
+      const w = stageEl.clientWidth;
+      const h = stageEl.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      labelRenderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+
+    // Initial Render & Main Loop
+    renderSidebar();
+    let prevTime = null;
+    let simElapsed = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (prevTime === null) prevTime = now;
+      const rawDt = Math.max(0, Math.min(0.05, (now - prevTime) / 1000));
+      prevTime = now;
+      const simDt = isPaused ? 0 : rawDt;
+      simElapsed += simDt;
+
+      if (flyState) {
+        flyState.progress = Math.min(1, flyState.progress + rawDt * 1.9);
+        const t = 1 - Math.pow(1 - flyState.progress, 3);
+        camera.position.lerpVectors(flyState.startPos, flyState.endPos, t);
+        controls.target.lerpVectors(flyState.startTarget, flyState.endTarget, t);
+        if (flyState.progress >= 1) flyState = null;
+      }
+
+      controls.update();
+      env.update(rawDt, simDt, simElapsed);
+      world.update(simElapsed);
+      sim.update(simDt, simElapsed);
+
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+
+    requestAnimationFrame((t) => {
+      try {
+        animate(t);
+      } finally {
+        setTimeout(() => loadingOverlay.classList.add('hidden'), 300);
+      }
+    });
+  </script>
+</body>
+</html>
